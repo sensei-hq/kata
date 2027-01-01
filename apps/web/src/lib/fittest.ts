@@ -77,6 +77,11 @@ export const FIT_METRICS: FitMetric[] = [
 
 export const FIT_METRIC_BY_KEY = new Map(FIT_METRICS.map((m) => [m.key, m]));
 
+export interface FitTiming {
+  startedAt: number;
+  stoppedAt: number;
+}
+
 export interface FitCheckIn {
   id: string;
   userId: string;
@@ -84,6 +89,8 @@ export interface FitCheckIn {
   updatedAt: number;
   day: string; // YYYY-MM-DD
   values: Partial<Record<FitMetricKey, number>>;
+  /** Start/stop wall-clock times for timed tests (holds + AMRAP). */
+  timings?: Partial<Record<FitMetricKey, FitTiming>>;
   /** Variant notes per metric (push-up type, which arm, …). */
   variants?: Partial<Record<FitMetricKey, string>>;
   notes?: string;

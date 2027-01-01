@@ -42,3 +42,63 @@ test('baseline check-in saves and clears due state', async ({ page }) => {
   await expect(page.getByText(/Last check-in/).first()).toBeVisible();
   await expect(page.getByText(/baseline/).first()).toBeVisible();
 });
+
+async function stageTitle(page: import('@playwright/test').Page) {
+  return page.locator('.surya-sanskrit').first().textContent();
+}
+
+async function advanceTo(page: import('@playwright/test').Page, title: string) {
+  for (let i = 0; i < 40; i++) {
+    if ((await stageTitle(page)) === title) return;
+    await page.getByRole('button', { name: /^(Next|Done \/ skip ›)$/ }).first().dispatchEvent('click');
+    await page.waitForTimeout(200);
+  }
+  throw new Error(`never reached stage ${title}`);
+}
+
+async function readCheckIns(page: import('@playwright/test').Page) {
+  return page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((res, rej) => { const r = indexedDB.open('kata'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+    const rows = await new Promise<Array<Record<string, any>>>((res, rej) => { const r = db.transaction('fitCheckIns').objectStore('fitCheckIns').getAll(); r.onsuccess = () => res(r.result as Array<Record<string, any>>); r.onerror = () => rej(r.error); });
+    db.close();
+    return rows;
+  });
+}
+
+test('interrupted fit test persists up to plank, dead hang opens at zero, reload resumes', async ({ page }) => {
+  await page.goto('/fit-test');
+  await expect(page.getByRole('heading', { name: 'Scale' }).first()).toBeVisible();
+  await page.locator('input[type="number"]').first().fill('80');
+
+  await advanceTo(page, 'Plank hold');
+  await page.getByRole('button', { name: 'Start timer' }).click();
+  await page.waitForTimeout(1300);
+  await page.getByRole('button', { name: 'Stop & record' }).click();
+  await expect(page.getByText(/Saved on this device/).first()).toBeVisible();
+
+  // No Save pressed — the check-in must already be persisted locally
+  // with everything entered so far (weight + plank). Poll for the
+  // plank write itself: the Saved line may come from an earlier
+  // stage-entry persist.
+  await expect.poll(async () => {
+    const rows = await readCheckIns(page);
+    return rows.find((r) => r.values?.plankSec >= 1)?.values.plankSec ?? 0;
+  }, { timeout: 5000 }).toBeGreaterThanOrEqual(1);
+  const rows = await readCheckIns(page);
+  const rec = rows[rows.length - 1];
+  expect(rec.values.weightKg).toBeCloseTo(36.29, 1);
+  expect(rec.values.plankSec).toBeGreaterThanOrEqual(1);
+  expect(rec.timings?.plankSec?.startedAt).toBeGreaterThan(0);
+  expect(rec.timings?.plankSec?.stoppedAt).toBeGreaterThanOrEqual(rec.timings.plankSec.startedAt);
+
+  // Next stage opens clean: dead hang must not inherit plank's seconds.
+  await advanceTo(page, 'Dead hang');
+  await expect(page.locator('.fit-timer').first()).toHaveText('0s');
+
+  // Interruption: reload mid-flow, draft resumes where it left off.
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Scale' }).first()).toBeVisible();
+  await advanceTo(page, 'Plank hold');
+  const plankVal = await page.getByRole('spinbutton', { name: 'Plank hold (sec)' }).inputValue();
+  expect(Number(plankVal)).toBeGreaterThanOrEqual(1);
+});

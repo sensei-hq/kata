@@ -20,7 +20,7 @@ import FireBold from '~icons/solar/fire-bold';
   import { formatDay } from '$lib/dates';
   import {
     baselineCheckIn, FIT_METRIC_BY_KEY, FIT_METRICS, fitDueInfo, fitScore, formatFitValue, metricInstructions, metricTrend,
-    sparklinePoints, type FitCheckIn, type FitMetric, type FitMetricKey, type FitSettings, type FitSex
+    sparklinePoints, type FitCheckIn, type FitMetric, type FitMetricKey, type FitSettings, type FitSex, type FitTiming
   } from '$lib/fittest';
   import { activeUserId, newId } from '$lib/types';
 
@@ -127,7 +127,7 @@ import FireBold from '~icons/solar/fire-bold';
   );
   function goToGroup(gi: number) {
     const g = groups[gi];
-    if (step < g.start || step >= g.start + g.size) step = g.start;
+    if (step < g.start || step >= g.start + g.size) goStep(g.start);
   }
   function amrapTargetText(metric: FitMetric): string {
     let best: FitCheckIn | undefined;
@@ -140,6 +140,11 @@ import FireBold from '~icons/solar/fire-bold';
   let draft = $state<Partial<Record<FitMetricKey, string>>>({});
   let draftVariants = $state<Partial<Record<FitMetricKey, string>>>({});
   let draftNotes = $state('');
+  let draftTimings = $state<Partial<Record<FitMetricKey, FitTiming>>>({});
+  let lastSavedAt = $state<number | null>(null);
+  let storeProtected = $state(false);
+  let draftIsBaseline = false;
+  let draftCreatedAt = 0;
   let sameArm = $state(true);
   let sameThigh = $state(true);
   let weightUnit = $state<'kg' | 'lb'>('lb');
@@ -152,6 +157,9 @@ import FireBold from '~icons/solar/fire-bold';
   let timerRunning = $state(false);
   let timerHandle: ReturnType<typeof setInterval> | null = null;
   let counter = $state(0);
+  let timerKey: FitMetricKey | null = null;
+  let timerMode: 'up' | 'down' | null = null;
+  let timerStartedAt = 0;
 
   function stopTimer() {
     if (timerHandle) clearInterval(timerHandle);
@@ -160,24 +168,61 @@ import FireBold from '~icons/solar/fire-bold';
   }
   onDestroy(stopTimer);
 
-  function startCountdown(sec: number) {
+  function recordTiming(key: FitMetricKey | null) {
+    if (key && timerStartedAt) draftTimings[key] = { startedAt: timerStartedAt, stoppedAt: Date.now() };
+  }
+  function startCountdown(sec: number, key?: FitMetricKey) {
     stopTimer();
     timerSec = sec;
     timerRunning = true;
+    timerKey = key ?? null;
+    timerMode = 'down';
+    timerStartedAt = Date.now();
     timerHandle = setInterval(() => {
       timerSec = Math.max(0, timerSec - 1);
-      if (timerSec === 0) stopTimer();
+      if (timerSec === 0) {
+        recordTiming(timerKey);
+        timerKey = null;
+        timerStartedAt = 0;
+        stopTimer();
+        void persistDraft();
+      }
     }, 1000);
   }
-  function startCountUp() {
+  function startCountUp(key?: FitMetricKey) {
     stopTimer();
     timerSec = 0;
     timerRunning = true;
+    timerKey = key ?? null;
+    timerMode = 'up';
+    timerStartedAt = Date.now();
     timerHandle = setInterval(() => (timerSec += 1), 1000);
   }
+  function finishTimer() {
+    if (timerKey && timerMode === 'up') draft[timerKey] = String(timerSec);
+    recordTiming(timerKey);
+    timerKey = null;
+    timerMode = null;
+    timerStartedAt = 0;
+  }
   function stopCountUpInto(key: FitMetricKey) {
-    stopTimer();
     draft[key] = String(timerSec);
+    if (timerKey === key) recordTiming(key);
+    timerKey = null;
+    timerMode = null;
+    timerStartedAt = 0;
+    stopTimer();
+    timerSec = 0;
+    void persistDraft();
+  }
+  function stopAmrap(key: FitMetricKey) {
+    if (timerKey === key) recordTiming(key);
+    timerKey = null;
+    timerMode = null;
+    timerStartedAt = 0;
+    stopTimer();
+    timerSec = 0;
+    void persistDraft();
   }
 
   function toDisplay(metric: FitMetric, canonical: number): string {
@@ -206,34 +251,54 @@ import FireBold from '~icons/solar/fire-bold';
     return metric.unit;
   }
 
-  function begin(edit?: FitCheckIn) {
-    editingId = edit?.id ?? null;
+  function begin(edit?: FitCheckIn, fresh = false) {
+    // Resume today's in-progress check-in (written progressively by
+    // persistDraft) so an interrupted round reloads where it left off.
+    const todays = !edit && !fresh
+      ? checkIns.filter((c) => c.day === today).sort((a, b) => b.createdAt - a.createdAt)[0]
+      : undefined;
+    editingId = edit?.id ?? todays?.id ?? null;
+    draftIsBaseline = (edit ?? todays)?.baseline ?? checkIns.length === 0;
+    draftCreatedAt = (edit ?? todays)?.createdAt ?? 0;
     draftDay = edit?.day ?? today;
     draft = {};
+    draftTimings = { ...((edit ?? todays)?.timings ?? {}) };
     draftVariants = { ...(edit?.variants ?? {}) };
-    draftNotes = edit?.notes ?? '';
-    const source = edit ?? latest;
+    draftNotes = edit?.notes ?? todays?.notes ?? '';
+    const source = edit ?? todays ?? latest;
     if (source) {
       for (const metric of FIT_METRICS) {
         const v = source.values[metric.key];
         // Prefill measurements from last time (edit in place); leave
-        // performance blank so each test is actually performed.
-        if (v !== undefined && (edit || metric.category !== 'performance')) {
+        // performance blank so each test is actually performed —
+        // unless resuming today's own in-progress round.
+        if (v !== undefined && (edit || todays || metric.category !== 'performance')) {
           draft[metric.key] = toDisplay(metric, v);
         }
       }
+    }
+    if (typeof navigator !== 'undefined' && navigator.storage) {
+      void navigator.storage.persisted().then((v) => (storeProtected = v)).catch(() => {});
+      void navigator.storage.persist().then((v) => { if (v) storeProtected = true; }).catch(() => {});
     }
     sameArm = !(source?.values.armRCm !== undefined && source.values.armRCm !== source.values.armCm);
     sameThigh = !(source?.values.thighRCm !== undefined && source.values.thighRCm !== source.values.thighCm);
     counter = 0;
     stopTimer();
+    timerSec = 0;
+    timerKey = null;
+    timerMode = null;
+    timerStartedAt = 0;
     saveMsg = '';
     step = 0;
   }
 
   function goStep(next: number) {
+    if (timerRunning) finishTimer();
     stopTimer();
+    timerSec = 0;
     counter = 0;
+    void persistDraft();
     step = next;
   }
 
@@ -244,7 +309,7 @@ import FireBold from '~icons/solar/fire-bold';
     return v == null ? '' : String(v).trim();
   }
 
-  async function save() {
+  function buildRecord(existing?: FitCheckIn): FitCheckIn | null {
     if (sameArm && draftStr('armCm')) draft.armRCm = draftStr('armCm');
     if (sameThigh && draftStr('thighCm')) draft.thighRCm = draftStr('thighCm');
     const values: FitCheckIn['values'] = {};
@@ -260,31 +325,52 @@ import FireBold from '~icons/solar/fire-bold';
       const variant = draftVariants[metric.key]?.trim();
       if (variant) variants[metric.key] = variant;
     }
-    if (Object.keys(values).length === 0) {
+    // Clone timings into plain objects: $state proxies are not
+    // structured-cloneable into IndexedDB.
+    const timingEntries = Object.entries(draftTimings)
+      .filter(([, t]) => t)
+      .map(([k, t]) => [k, { startedAt: t.startedAt, stoppedAt: t.stoppedAt }]);
+    const hasTimings = timingEntries.length > 0;
+    if (Object.keys(values).length === 0 && !hasTimings) return null;
+    if (!draftCreatedAt) draftCreatedAt = Date.now();
+    return {
+      id: existing?.id ?? editingId ?? newId(),
+      userId: activeUserId(),
+      createdAt: existing?.createdAt ?? draftCreatedAt,
+      updatedAt: Date.now(),
+      day: draftDay,
+      values,
+      ...(hasTimings ? { timings: Object.fromEntries(timingEntries) as FitCheckIn['timings'] } : {}),
+      variants: Object.keys(variants).length ? variants : undefined,
+      notes: draftNotes.trim() || undefined,
+      ...((existing?.baseline ?? draftIsBaseline) ? { baseline: true } : {})
+    };
+  }
+
+  /** Write the draft check-in to IndexedDB right away (every entry,
+   * timer stop and stage change) so an interrupted round survives
+   * reload/close and resumes — final Save only finalizes. */
+  async function persistDraft(final = false): Promise<FitCheckIn | null> {
+    const existing = editingId ? checkIns.find((c) => c.id === editingId) : undefined;
+    const record = buildRecord(existing);
+    if (!record) return null;
+    if (!editingId) editingId = record.id;
+    await db.put('fitCheckIns', record);
+    lastSavedAt = record.updatedAt;
+    const next = [...checkIns.filter((c) => c.id !== record.id), record]
+      .sort((a, b) => a.day.localeCompare(b.day) || a.createdAt - b.createdAt);
+    onChange(next, settings, final ? record : undefined);
+    return record;
+  }
+
+  async function save() {
+    const record = await persistDraft(true);
+    if (!record) {
       saveMsg = 'Enter at least one measurement or test result first.';
       return;
     }
-    const now = Date.now();
-    const existing = editingId ? checkIns.find((c) => c.id === editingId) : undefined;
-    const isBaseline = existing ? existing.baseline === true : checkIns.length === 0;
-    const record: FitCheckIn = {
-      id: existing?.id ?? newId(),
-      userId: activeUserId(),
-      createdAt: existing?.createdAt ?? now,
-      updatedAt: now,
-      day: draftDay,
-      values,
-      variants: Object.keys(variants).length ? variants : undefined,
-      notes: draftNotes.trim() || undefined,
-      ...(isBaseline ? { baseline: true } : {})
-    };
-    await db.put('fitCheckIns', record);
-    const next = [...checkIns.filter((c) => c.id !== record.id), record]
-      .sort((a, b) => a.day.localeCompare(b.day) || a.createdAt - b.createdAt);
     step = -1;
-    editingId = null;
     saveMsg = `Check-in saved for ${formatDay(record.day)}`;
-    onChange(next, settings, record);
   }
 
   async function removeCheckIn(id: string) {
@@ -325,7 +411,7 @@ import FireBold from '~icons/solar/fire-bold';
           {/if}
         </div>
       </div>
-      <button class="btn" onclick={() => begin()}>New check-in</button>
+      <button class="btn" onclick={() => begin(undefined, true)}>New check-in</button>
     </div>
     <div class="row" style="margin-top:12px;flex-wrap:wrap">
       <label class="sub">Due day
@@ -430,9 +516,9 @@ import FireBold from '~icons/solar/fire-bold';
         <img class="mascot mascot-anim-img" src={measureThumb(stages[step].keys[0]) ?? measureThumb('weightKg')} width="480" height="480" loading="lazy" decoding="async" alt="" aria-hidden="true" />
       </div>
       <div class="row surya-navrow">
-        <button class="btn2" disabled={step === 0} onclick={() => step--} aria-label="Previous measure step"><AltArrowLeftBold class="app-icon" width="18" height="18" aria-hidden="true" /> Prev</button>
+        <button class="btn2" disabled={step === 0} onclick={() => goStep(step - 1)} aria-label="Previous measure step"><AltArrowLeftBold class="app-icon" width="18" height="18" aria-hidden="true" /> Prev</button>
         <span class="sub">{step + 1} of 7 · Measure</span>
-        <button class="btn2" disabled={step >= 6} onclick={() => step++} aria-label="Next measure step">Next <AltArrowRightBold class="app-icon" width="18" height="18" aria-hidden="true" /></button>
+        <button class="btn2" disabled={step >= 6} onclick={() => goStep(step + 1)} aria-label="Next measure step">Next <AltArrowRightBold class="app-icon" width="18" height="18" aria-hidden="true" /></button>
       </div>
     {:else if step - 7 < perfMetrics.length}
       {const metric = $derived(perfMetrics[step - 7])}
@@ -474,6 +560,7 @@ import FireBold from '~icons/solar/fire-bold';
     {/if}
   {/snippet}
   {#snippet fitSide()}
+    {#if lastSavedAt}<div class="sub" role="status" style="margin-bottom:8px">Saved on this device · {new Date(lastSavedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}{storeProtected ? ' · storage protected' : ''}</div>{/if}
     {#if step < 7}
       {#if stages[step].label === 'Scale'}
         <div class="seg" role="group" aria-label="Weight unit">
@@ -481,7 +568,7 @@ import FireBold from '~icons/solar/fire-bold';
           <button class={weightUnit === 'kg' ? 'on' : ''} onclick={() => (weightUnit = 'kg')}>kg</button>
         </div>
         <label class="fit-field">Weight ({displayUnit(FIT_METRIC_BY_KEY.get('weightKg')!)})
-          <input type="number" inputmode="decimal" step="0.1" bind:value={draft.weightKg} placeholder="—" />
+          <input type="number" inputmode="decimal" step="0.1" bind:value={draft.weightKg} onchange={() => void persistDraft()} placeholder="—" />
         </label>
         {#each stages[step].keys.slice(1) as key (key)}
           {const metric = FIT_METRIC_BY_KEY.get(key)!}
@@ -498,11 +585,11 @@ import FireBold from '~icons/solar/fire-bold';
           <button class={tapeUnit === 'cm' ? 'on' : ''} onclick={() => (tapeUnit = 'cm')}>cm</button>
         </div>
         <label class="fit-field">{lm.label} ({displayUnit(lm)})
-          <input type="number" inputmode="decimal" step="0.5" bind:value={draft[lm.key]} placeholder="—" />
+          <input type="number" inputmode="decimal" step="0.5" bind:value={draft[lm.key]} onchange={() => void persistDraft()} placeholder="—" />
         </label>
         <label class="fit-same"><input type="checkbox" checked={isArm ? sameArm : sameThigh} onchange={(e) => { if (isArm) sameArm = e.currentTarget.checked; else sameThigh = e.currentTarget.checked; }} /> Same as left</label>
         <label class="fit-field">{rm.label} ({displayUnit(rm)})
-          <input type="number" inputmode="decimal" step="0.5" bind:value={draft[rm.key]} disabled={isArm ? sameArm : sameThigh} placeholder={(isArm ? sameArm : sameThigh) ? 'Same as left' : '—'} />
+          <input type="number" inputmode="decimal" step="0.5" bind:value={draft[rm.key]} onchange={() => void persistDraft()} disabled={isArm ? sameArm : sameThigh} placeholder={(isArm ? sameArm : sameThigh) ? 'Same as left' : '—'} />
         </label>
       {:else}
         {const metric = $derived(FIT_METRIC_BY_KEY.get(stages[step].keys[0])!)}
@@ -519,13 +606,13 @@ import FireBold from '~icons/solar/fire-bold';
       {#if metric.timerSec && metric.timerSec > 0}
         <div class="fit-timer" aria-live="polite">{timerRunning || timerSec ? timerSec : metric.timerSec}s</div>
         <div class="row" style="flex-wrap:wrap">
-          <button class="btn" onclick={() => startCountdown(metric.timerSec ?? 60)} disabled={timerRunning}><PlayBold class="app-icon" width="1em" height="1em" aria-hidden="true" /> Start AMRAP · {metric.timerSec}s</button>
-          <button class="btn2" onclick={stopTimer} disabled={!timerRunning}>Stop</button>
+          <button class="btn" onclick={() => startCountdown(metric.timerSec ?? 60, metric.key)} disabled={timerRunning}><PlayBold class="app-icon" width="1em" height="1em" aria-hidden="true" /> Start AMRAP · {metric.timerSec}s</button>
+          <button class="btn2" onclick={() => stopAmrap(metric.key)} disabled={!timerRunning}>Stop</button>
         </div>
       {:else if metric.timerSec === 0}
         <div class="fit-timer" aria-live="polite">{timerSec}s</div>
         <div class="row" style="flex-wrap:wrap">
-          <button class="btn" onclick={startCountUp} disabled={timerRunning}><PlayBold class="app-icon" width="1em" height="1em" aria-hidden="true" /> Start timer</button>
+          <button class="btn" onclick={() => startCountUp(metric.key)} disabled={timerRunning}><PlayBold class="app-icon" width="1em" height="1em" aria-hidden="true" /> Start timer</button>
           <button class="btn2" onclick={() => stopCountUpInto(metric.key)} disabled={!timerRunning}>Stop &amp; record</button>
         </div>
       {/if}
@@ -534,13 +621,13 @@ import FireBold from '~icons/solar/fire-bold';
       {/if}
       {#if metric.counter && !metric.timerSec}
         <div class="fit-counter">
-          <button class="btn2" onclick={() => { counter = Math.max(0, counter - 1); draft[metric.key] = String(counter); }} aria-label="One less rep">−</button>
-          <button class="btn fit-tap" onclick={() => { counter += 1; draft[metric.key] = String(counter); }}>Tap per rep · {counter}</button>
-          <button class="btn2" onclick={() => { counter += 1; draft[metric.key] = String(counter); }} aria-label="One more rep">+</button>
+          <button class="btn2" onclick={() => { counter = Math.max(0, counter - 1); draft[metric.key] = String(counter); void persistDraft(); }} aria-label="One less rep">−</button>
+          <button class="btn fit-tap" onclick={() => { counter += 1; draft[metric.key] = String(counter); void persistDraft(); }}>Tap per rep · {counter}</button>
+          <button class="btn2" onclick={() => { counter += 1; draft[metric.key] = String(counter); void persistDraft(); }} aria-label="One more rep">+</button>
         </div>
       {/if}
       <label class="fit-field">{metric.label} ({metric.unit})
-        <input type="number" inputmode="decimal" step={metric.step} bind:value={draft[metric.key]} placeholder="Skip = leave blank" />
+        <input type="number" inputmode="decimal" step={metric.step} bind:value={draft[metric.key]} onchange={() => void persistDraft()} placeholder="Skip = leave blank" />
       </label>
       {#if metric.variantHint}
         <label class="fit-field">Variant

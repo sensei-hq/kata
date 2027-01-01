@@ -22,6 +22,7 @@ create or replace view sessions_export as
          , s ->> 'status'                 as status
          , s ->> 'variant'                as variant
          , (s ->> 'startTs')::bigint      as start_ts
+         , (s ->> 'updatedAt')::bigint    as updated_at_ms
       from content.user_sync_docs d
       join auth.users             u
         on u.id = d.user_id

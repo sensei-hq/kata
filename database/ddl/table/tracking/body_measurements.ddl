@@ -33,6 +33,7 @@ create table if not exists body_measurements (
 , updated_at               timestamptz not null default now()
 , sync_version             bigint not null default 0
 , is_deleted               boolean not null default false
+, unique (user_id, measured_date)
 );
 
 create index if not exists idx_body_measurements_user_id on body_measurements (user_id);

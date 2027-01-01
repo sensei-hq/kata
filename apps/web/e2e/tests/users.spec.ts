@@ -17,7 +17,7 @@ async function seedThreeUsers(page: import('@playwright/test').Page) {
       'dietSettings', 'mealTemplates', 'dietLogs', 'profiles',
       'fileHandles', 'avatarPhoto', 'dietPhoto', 'profilePhotos', 'mediaLinks'
     ];
-    const req = indexedDB.open('kata', 9);
+    const req = indexedDB.open('kata', 10);
     req.onupgradeneeded = () => {
       const db = req.result;
       for (const n of stores) if (!db.objectStoreNames.contains(n)) db.createObjectStore(n, { keyPath: 'id' });

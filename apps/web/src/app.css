@@ -1064,31 +1064,31 @@ textarea { font: inherit; }
 @media (max-width: 560px) { .tabs a { font-size: 11px; } }
 
 /* Surya Namaskar 12-stage guide (setup / Focus / Library detail). */
-.surya-guide { margin: 14px 0; padding: 14px; border: 1px solid var(--border); border-radius: 18px; background: rgb(var(--c-calm) / 0.08); text-align: left; }
-.surya-head { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: baseline; }
-.surya-title { font-weight: 800; }
-.surya-round { font-size: 12px; font-weight: 700; color: var(--muted); }
-.surya-strip { display: flex; flex-wrap: wrap; gap: 4px; margin: 10px 0; }
-.surya-dot { flex: 1 1 30px; min-height: 36px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); font-weight: 800; font-size: 12px; padding: 4px 0; }
-.surya-dot.done { background: rgb(var(--c-calm) / 0.22); color: var(--ok); border-color: rgb(var(--c-calm) / 0.5); }
-.surya-dot.on { background: var(--acc); color: var(--acc-text); border-color: transparent; }
-.surya-stage { display: flex; gap: 12px; align-items: flex-start; }
-.surya-stage-num { font-family: var(--f-display); font-size: clamp(28px, 9vw, 40px); line-height: 1; color: var(--acc-2); flex: none; }
-.surya-stage-num span { font-size: 16px; color: var(--muted); }
-.surya-stage-main { flex: 1; min-width: 0; }
-.surya-sanskrit { font-family: var(--f-display); font-size: clamp(20px, 6vw, 24px); line-height: 1.15; }
-.surya-english { font-weight: 800; color: var(--text-2); }
-.surya-cue, .surya-lead { font-size: 13px; color: var(--muted); margin-top: 2px; }
-.surya-breath { flex: none; text-transform: uppercase; letter-spacing: 0.08em; font-size: 11px; font-weight: 800; padding: 5px 10px; border-radius: 99px; border: 1px solid var(--border); }
-.surya-breath.breath-inhale { background: rgb(var(--c-sky-hue) / 0.18); }
-.surya-breath.breath-exhale { background: rgb(var(--c-calm) / 0.2); }
-.surya-breath.breath-hold { background: rgb(var(--c-gold) / 0.35); }
-.surya-controls { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
-.surya-controls .btn2 { min-height: 44px; }
-.surya-pace { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: var(--muted); }
-.surya-pace select { min-height: 44px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; padding: 6px 10px; }
-.surya-note { font-size: 12px; color: var(--muted); margin-top: 10px; }
-.surya-note a { color: var(--acc-2); font-weight: 700; }
+.staged-guide { margin: 14px 0; padding: 14px; border: 1px solid var(--border); border-radius: 18px; background: rgb(var(--c-calm) / 0.08); text-align: left; }
+.staged-head { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: baseline; }
+.staged-title { font-weight: 800; }
+.staged-round { font-size: 12px; font-weight: 700; color: var(--muted); }
+.staged-strip { display: flex; flex-wrap: wrap; gap: 4px; margin: 10px 0; }
+.staged-dot { flex: 1 1 30px; min-height: 36px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); font-weight: 800; font-size: 12px; padding: 4px 0; }
+.staged-dot.done { background: rgb(var(--c-calm) / 0.22); color: var(--ok); border-color: rgb(var(--c-calm) / 0.5); }
+.staged-dot.on { background: var(--acc); color: var(--acc-text); border-color: transparent; }
+.staged-stage { display: flex; gap: 12px; align-items: flex-start; }
+.staged-stage-num { font-family: var(--f-display); font-size: clamp(28px, 9vw, 40px); line-height: 1; color: var(--acc-2); flex: none; }
+.staged-stage-num span { font-size: 16px; color: var(--muted); }
+.staged-stage-main { flex: 1; min-width: 0; }
+.staged-sanskrit { font-family: var(--f-display); font-size: clamp(20px, 6vw, 24px); line-height: 1.15; }
+.staged-english { font-weight: 800; color: var(--text-2); }
+.staged-cue, .staged-lead { font-size: 13px; color: var(--muted); margin-top: 2px; }
+.surya-breath, .staged-breath { flex: none; text-transform: uppercase; letter-spacing: 0.08em; font-size: 11px; font-weight: 800; padding: 5px 10px; border-radius: 99px; border: 1px solid var(--border); }
+.surya-breath, .staged-breath.breath-inhale { background: rgb(var(--c-sky-hue) / 0.18); }
+.surya-breath, .staged-breath.breath-exhale { background: rgb(var(--c-calm) / 0.2); }
+.surya-breath, .staged-breath.breath-hold { background: rgb(var(--c-gold) / 0.35); }
+.staged-controls { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+.staged-controls .btn2 { min-height: 44px; }
+.staged-pace { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: var(--muted); }
+.staged-pace select { min-height: 44px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; padding: 6px 10px; }
+.staged-note { font-size: 12px; color: var(--muted); margin-top: 10px; }
+.staged-note a { color: var(--acc-2); font-weight: 700; }
 
 /* Activity stage: animation + controls. Portrait phones stack the two
    divisions vertically (animation top, controls below); landscape and
@@ -1277,8 +1277,8 @@ textarea { font: inherit; }
 /* Surya setup polish: the guide fills the preview pane (stage content
    centered in the gained height); the stages pane reads as its own
    column with a header and a hairline divider in row layouts. */
-.setup-preview .surya-guide { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.setup-preview .surya-stage { flex: 1; align-items: center; }
+.setup-preview .staged-guide { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.setup-preview .staged-stage { flex: 1; align-items: center; }
 .setup-stages .tag { flex: 0 0 100%; margin-bottom: 2px; }
 @media (orientation: landscape) and (min-width: 700px), (min-width: 900px) {
   .setup-stages { border-left: 1px solid var(--border); padding-left: 16px; }
@@ -1517,13 +1517,13 @@ button.plan-card:focus-visible { outline: 3px solid var(--acc); outline-offset: 
   .side-ic { font-size: 15px; line-height: 1; }
   .side-tx { font-size: 10.5px; letter-spacing: 0.03em; }
 }
-.surya-guide-focus { background: rgba(247, 239, 226, 0.08); border-color: rgba(247, 239, 226, 0.25); color: #f7efe2; width: min(92vw, 760px); margin: 8px auto 0; }
-.surya-guide-focus .surya-round, .surya-guide-focus .surya-cue, .surya-guide-focus .surya-lead, .surya-guide-focus .surya-note { color: rgba(247, 239, 226, 0.72); }
-.surya-guide-focus .surya-english { color: rgba(247, 239, 226, 0.9); }
-.surya-guide-focus .surya-dot { background: rgba(247, 239, 226, 0.1); color: rgba(247, 239, 226, 0.75); border-color: rgba(247, 239, 226, 0.25); }
-.surya-guide-focus .surya-dot.done { background: rgb(var(--c-calm) / 0.4); color: #f7efe2; }
-.surya-guide-focus .surya-dot.on { background: var(--acc); color: var(--acc-text); }
-.surya-guide-focus .surya-note a { color: rgb(var(--c-gold)); }
+.staged-guide-focus { background: rgba(247, 239, 226, 0.08); border-color: rgba(247, 239, 226, 0.25); color: #f7efe2; width: min(92vw, 760px); margin: 8px auto 0; }
+.staged-guide-focus .staged-round, .staged-guide-focus .staged-cue, .staged-guide-focus .staged-lead, .staged-guide-focus .staged-note { color: rgba(247, 239, 226, 0.72); }
+.staged-guide-focus .staged-english { color: rgba(247, 239, 226, 0.9); }
+.staged-guide-focus .staged-dot { background: rgba(247, 239, 226, 0.1); color: rgba(247, 239, 226, 0.75); border-color: rgba(247, 239, 226, 0.25); }
+.staged-guide-focus .staged-dot.done { background: rgb(var(--c-calm) / 0.4); color: #f7efe2; }
+.staged-guide-focus .staged-dot.on { background: var(--acc); color: var(--acc-text); }
+.staged-guide-focus .staged-note a { color: rgb(var(--c-gold)); }
 
 /* Solar icons (unplugin-icons): align inline with text, never stretch in flex rows. */
 .app-icon { flex: none; vertical-align: -0.14em; }
@@ -1569,3 +1569,5 @@ button.plan-card:focus-visible { outline: 3px solid var(--acc); outline-offset: 
 .interval-dots .dot.done { background: rgb(var(--c-calm)); }
 .interval-dots .dot.now { background: rgb(var(--c-warm)); }
 .interval-controls { justify-content: center; margin-top: 10px; }
+
+.staged-media { display: flex; justify-content: center; }

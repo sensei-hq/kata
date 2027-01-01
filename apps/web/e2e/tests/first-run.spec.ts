@@ -43,7 +43,7 @@ test('folder matches suggest the mapped video program; adding starts it', async 
   await completeOnboarding(page, 'scan@kata.test');
   await page.evaluate(async () => {
     const db = await new Promise<IDBDatabase>((res, rej) => {
-      const r = indexedDB.open('kata', 9);
+      const r = indexedDB.open('kata', 10);
       r.onsuccess = () => res(r.result);
       r.onerror = () => rej(r.error);
     });
@@ -69,7 +69,7 @@ test('baseline fit test drives a capability-matched starter plan with YouTube en
   await completeOnboarding(page, 'capable@kata.test');
   await page.evaluate(async () => {
     const db = await new Promise<IDBDatabase>((res, rej) => {
-      const r = indexedDB.open('kata', 9);
+      const r = indexedDB.open('kata', 10);
       r.onsuccess = () => res(r.result);
       r.onerror = () => rej(r.error);
     });
@@ -141,7 +141,7 @@ test('weekly check-in asks continue/step up/step back and retargets suggestions'
   await completeOnboarding(page, 'weekly@kata.test');
   await page.evaluate(async () => {
     const db = await new Promise<IDBDatabase>((res, rej) => {
-      const r = indexedDB.open('kata', 9);
+      const r = indexedDB.open('kata', 10);
       r.onsuccess = () => res(r.result);
       r.onerror = () => rej(r.error);
     });

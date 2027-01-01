@@ -20,7 +20,7 @@ export const test = base.extend({
   page: async ({ page }, use) => {
     await page.addInitScript((stores) => {
       try { localStorage.setItem('kata-session', 'shao@kata.test'); } catch { /* private mode */ }
-      const req = indexedDB.open('kata', 9);
+      const req = indexedDB.open('kata', 10);
       req.onupgradeneeded = () => {
         const db = req.result;
         for (const name of stores) {

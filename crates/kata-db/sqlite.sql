@@ -278,6 +278,35 @@ CREATE TABLE "staging_programs" (
   CHECK ("source" IN ('commercial', 'user_created', 'catalog'))
 );
 
+-- dbd: staging.sessions was the comment `Landing for sessions_export CSVs (DR-29 user-data import). The user resolves by email, workouts/exercises by title natural key at promotion (staging.import_50_sessions); no surrogate ids are carried.` — emitted as nothing; SQLite keeps no comment on a table
+CREATE TABLE "staging_sessions" (
+  "user_email" TEXT NOT NULL,
+  "session_id" TEXT NOT NULL,
+  "day" TEXT,
+  "kind" TEXT,
+  "title" TEXT,
+  "exercise_id" TEXT,
+  "actual_sets" INTEGER,
+  "actual_reps" INTEGER,
+  "planned_sets" INTEGER,
+  "planned_reps" INTEGER,
+  "target_reps" INTEGER,
+  "elapsed_sec" INTEGER,
+  "status" TEXT,
+  "variant" TEXT,
+  "start_ts" INTEGER,
+  "updated_at_ms" INTEGER
+);
+
+-- dbd: staging.weights was the comment `Landing for weights_export CSVs (DR-29 user-data import). The user resolves by email at promotion (staging.import_60_weights); upsert on (user_id, measured_date).` — emitted as nothing; SQLite keeps no comment on a table
+CREATE TABLE "staging_weights" (
+  "user_email" TEXT NOT NULL,
+  "weight_id" TEXT NOT NULL,
+  "day" TEXT,
+  "kg" REAL,
+  "created_at_ms" INTEGER
+);
+
 -- dbd: staging.workouts was the comment `Seed landing table for metadata.workouts. Parents resolve by natural key at promotion: program_name -> metadata.programs (user_id, name); the workout id is generated, upsert on (program_id, name).` — emitted as nothing; SQLite keeps no comment on a table
 CREATE TABLE "staging_workouts" (
   -- dbd: `user_id` was `uuid` — emitted as TEXT; SQLite has no UUID type
@@ -761,6 +790,7 @@ CREATE TABLE "tracking_body_measurements" (
   "sync_version" INTEGER NOT NULL DEFAULT 0,
   "is_deleted" INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY ("id"),
+  UNIQUE ("user_id", "measured_date"),
   -- dbd: tracking.body_measurements was a foreign key (user_id) to `auth.users` — emitted as no foreign key; `auth.users` is not in the emitted script (outside the scope, or not part of the project); a key to a table that is not there would fail the script, so it is left out — add it once the parent exists
   FOREIGN KEY ("import_batch_id") REFERENCES "tracking_import_batches" ("id"),
   -- dbd: tracking.body_measurements was a CHECK expression in PostgreSQL SQL (`weight_unit IN ('kg', 'lbs')`) — emitted as the same check in SQLite's SQL; dbd wrote it again from PostgreSQL's parse tree — table names flattened, functions and operators mapped to SQLite's own — but the engines differ even where the SQL reads the same: LIKE ignores ASCII case, upper() and lower() change ASCII letters only, and values compare by column affinity — so the results are worth checking by hand
@@ -1180,6 +1210,7 @@ CREATE TABLE "tracking_workout_logs" (
   "sync_version" INTEGER NOT NULL DEFAULT 0,
   "is_deleted" INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY ("id"),
+  UNIQUE ("user_id", "logged_at", "ad_hoc_name"),
   -- dbd: tracking.workout_logs was a foreign key (user_id) to `auth.users` — emitted as no foreign key; `auth.users` is not in the emitted script (outside the scope, or not part of the project); a key to a table that is not there would fail the script, so it is left out — add it once the parent exists
   FOREIGN KEY ("workout_id") REFERENCES "metadata_workouts" ("id"),
   FOREIGN KEY ("program_id") REFERENCES "metadata_programs" ("id"),
@@ -1224,6 +1255,7 @@ CREATE TABLE "tracking_workout_log_sets" (
   "rest" TEXT,
   "notes" TEXT,
   PRIMARY KEY ("id"),
+  UNIQUE ("workout_log_id", "set_number"),
   FOREIGN KEY ("workout_log_id") REFERENCES "tracking_workout_logs" ("id"),
   FOREIGN KEY ("exercise_id") REFERENCES "metadata_exercises" ("id"),
   -- dbd: tracking.workout_log_sets was a CHECK expression in PostgreSQL SQL (`weight_unit IN ('kg', 'lbs')`) — emitted as the same check in SQLite's SQL; dbd wrote it again from PostgreSQL's parse tree — table names flattened, functions and operators mapped to SQLite's own — but the engines differ even where the SQL reads the same: LIKE ignores ASCII case, upper() and lower() change ASCII letters only, and values compare by column affinity — so the results are worth checking by hand
@@ -1257,6 +1289,10 @@ CREATE INDEX "idx_workout_log_sets_exercise_id" ON "tracking_workout_log_sets" (
 -- dbd: staging.import_30_workouts was a procedure — emitted as nothing; its body is PL/pgSQL or SQL that does not translate, and dbd holds it as opaque text — emitting it would look convertible and not be
 
 -- dbd: staging.import_40_calendar_entries was a procedure — emitted as nothing; its body is PL/pgSQL or SQL that does not translate, and dbd holds it as opaque text — emitting it would look convertible and not be
+
+-- dbd: staging.import_50_sessions was a procedure — emitted as nothing; its body is PL/pgSQL or SQL that does not translate, and dbd holds it as opaque text — emitting it would look convertible and not be
+
+-- dbd: staging.import_60_weights was a procedure — emitted as nothing; its body is PL/pgSQL or SQL that does not translate, and dbd holds it as opaque text — emitting it would look convertible and not be
 
 -- dbd: ai was grants on schema `ai` (authenticated: select, insert, update, delete; service_role: select, insert, update, delete) — emitted as nothing; SQLite has no permissions — anything that can open the file can read and write all of it
 

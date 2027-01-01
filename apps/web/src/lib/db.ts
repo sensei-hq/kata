@@ -16,15 +16,17 @@ import { buildUserIdMap, remapRecordUserIds, type UserProfile } from './profile'
 import type { MediaLink } from './mediaScan';
 
 const DB_NAME = 'kata';
-const DB_VERSION = 9; // v9: mediaLinks device-local store (onupgradeneeded creates missing stores)
+const DB_VERSION = 10; // v10: catalogCache device-level DB-catalog cache (onupgradeneeded creates missing stores)
 /** Data stores (exported/imported/reset). fileHandles (persisted File
  * System Access directory handles) and avatarPhoto (the user's selfie
  * reference blob) are device-local and NEVER exported or uploaded. */
 export const STORES = ['sessions', 'exerciseState', 'weights', 'trackSettings', 'avatarSettings', 'avatarSnapshots', 'programs', 'plans', 'fitCheckIns', 'fitSettings', 'dietSettings', 'mealTemplates', 'dietLogs', 'profiles'] as const;
+/** catalogCache: metadata.exercises presentation cache — device-level,
+ * like the other *-local stores; never exported or uploaded. */
 /** dietPhoto: meal photo blobs keyed by diet log id — device-local,
  * like avatarPhoto, and NEVER exported or uploaded. */
-export type StoreName = (typeof STORES)[number] | 'fileHandles' | 'avatarPhoto' | 'dietPhoto' | 'profilePhotos' | 'mediaLinks';
-const ALL_STORES: StoreName[] = [...STORES, 'fileHandles', 'avatarPhoto', 'dietPhoto', 'profilePhotos', 'mediaLinks'];
+export type StoreName = (typeof STORES)[number] | 'fileHandles' | 'avatarPhoto' | 'dietPhoto' | 'profilePhotos' | 'mediaLinks' | 'catalogCache';
+const ALL_STORES: StoreName[] = [...STORES, 'fileHandles', 'avatarPhoto', 'dietPhoto', 'profilePhotos', 'mediaLinks', 'catalogCache'];
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 

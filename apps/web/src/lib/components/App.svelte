@@ -19,7 +19,7 @@
     DEFAULT_GAP_SEC, DEFAULT_STAGE_SEC, SET_REST_SEC, animSecFor, nextGapSec,
     repPosition, stagePosition
   } from '$lib/cadence';
-  import { leadLegForRound } from '$lib/surya';
+  import { SURYA_REFERENCE_URL, leadLegForRound } from '$lib/surya';
   import { LOAD_OPTIONS, composeLoad, splitLoad } from '$lib/load';
   import { LOCAL_USER_ID, activeUserId, newId, setActiveUserId, type AvatarSettings, type AvatarSnapshot, type ExerciseState, type ManualActivityInput, type PauseInterval, type SessionRecord, type SessionStatus, type TrackSettings, type TrackingMode, type WeightRecord } from '$lib/types';
 
@@ -61,9 +61,10 @@ import MoonBold from '~icons/solar/moon-bold';
 import TvBold from '~icons/solar/tv-bold';
 import DangerBold from '~icons/solar/danger-bold';
   import { fetchRemoteDisplayName, fetchRemoteProfile, requestMagicLink, upsertRemoteDisplayName, upsertRemoteProfile, waitForAuthUser } from '$lib/supabase';
+  import { loadDbExercises, mergeDbExercises } from '$lib/catalog';
   import { profileToRemoteRow, pullSyncDocs, pushSyncDocs, queueSyncPush, remoteRowToProfilePatch } from '$lib/sync';
   import Diet from '$lib/components/Diet.svelte';
-  import SuryaGuide from '$lib/components/SuryaGuide.svelte';
+  import StagedExerciseGuide from '$lib/components/StagedExerciseGuide.svelte';
   import StartSurface from '$lib/components/StartSurface.svelte';
   import PlanCard from '$lib/components/PlanCard.svelte';
   import { absVariantTile, categoryTile, exerciseTile, libraryTile, programTile } from '$lib/tiles';
@@ -490,6 +491,7 @@ import DangerBold from '~icons/solar/danger-bold';
   let libType = $state<string>('all');
   let hoverLib = $state<string | null>(null);
   let libDetail = $state<LibEntry | null>(null);
+  const stagedForDetail = $derived(libDetail ? stagedLibDef(libDetail.name) : undefined);
   const libEquipment = [...new Set(LIBRARY.flatMap((e) => e.equipment))].sort();
   const libFiltered = $derived(LIBRARY.filter((e) => {
     const q = libQuery.trim().toLowerCase();
@@ -924,6 +926,12 @@ import DangerBold from '~icons/solar/danger-bold';
     avatarPhotoUrl = photo ? URL.createObjectURL(photo) : null;
     await maybeAutoApplyStage(false);
     if (profile && authUserId) void pushSyncDocs(authUserId, profile.email || pendingEmail || '');
+    // Catalog merge is progressive enhancement: TS seed renders now,
+    // DB presentation overrides apply when the fetch lands (deriveds
+    // re-read defs on the next tick/render anyway).
+    void loadDbExercises()
+      .then((rows) => { if (rows.length) mergeDbExercises(rows); })
+      .catch(() => {});
     loaded = true;
   }
 
@@ -2206,6 +2214,10 @@ import DangerBold from '~icons/solar/danger-bold';
   });
 
   const activeDef = $derived(DAILY_108.find((e) => e.id === active?.exerciseId) ?? null);
+  /** Library entry -> staged def of the same name (guide rendering). */
+  function stagedLibDef(entryName: string) {
+    return DAILY_108.find((d) => d.stages?.length && d.name.toLowerCase() === entryName.trim().toLowerCase());
+  }
 
   /** PDF-style calendar: week rows x Mon-Sun columns (filler week first). */
   const calendarRows = $derived.by(() => {
@@ -4031,7 +4043,7 @@ import DangerBold from '~icons/solar/danger-bold';
           {#each e.equipment as eq (eq)}<span class="chip">{eq}</span>{/each}
           {#each e.muscles as m (m)}<span class="chip">{m}</span>{/each}
         </div>
-        {#if e.slug === 'yoga-surya'}<SuryaGuide />{/if}
+        {#if stagedForDetail}<StagedExerciseGuide stages={stagedForDetail.stages!} title={e.name} fallbackAnim={stagedForDetail.anim} referenceUrl={SURYA_REFERENCE_URL} />{/if}
         {#if e.caution}<p class="err"><DangerBold class="app-icon" width="1em" height="1em" aria-hidden="true" /> {e.caution}</p>{/if}
         <h4>Cues</h4>
         <ul class="lib-list">{#each e.cues as c (c)}<li>{c}</li>{/each}</ul>

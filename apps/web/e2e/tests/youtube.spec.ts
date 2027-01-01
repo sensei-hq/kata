@@ -42,7 +42,7 @@ test('linked local video plays inline instead of opening YouTube', async ({ page
   await page.goto('/programs/befit-30-day-six-pack-abs');
   await page.evaluate(async () => {
     const db = await new Promise<IDBDatabase>((res, rej) => {
-      const r = indexedDB.open('kata', 9);
+      const r = indexedDB.open('kata', 10);
       r.onsuccess = () => res(r.result);
       r.onerror = () => rej(r.error);
     });

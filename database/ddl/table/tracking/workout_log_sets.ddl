@@ -13,6 +13,7 @@ create table if not exists workout_log_sets (
 , duration                 interval
 , rest                     interval
 , notes                    text
+, unique (workout_log_id, set_number)
 );
 
 create index if not exists idx_workout_log_sets_workout_log_id on workout_log_sets (workout_log_id);

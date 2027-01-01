@@ -27,6 +27,7 @@ create table if not exists workout_logs (
 , updated_at               timestamptz not null default now()
 , sync_version             bigint not null default 0
 , is_deleted               boolean not null default false
+, unique (user_id, logged_at, ad_hoc_name)
 );
 
 create index if not exists idx_workout_logs_user_id on workout_logs (user_id);

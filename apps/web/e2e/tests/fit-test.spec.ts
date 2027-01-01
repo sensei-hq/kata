@@ -102,3 +102,16 @@ test('interrupted fit test persists up to plank, dead hang opens at zero, reload
   const plankVal = await page.getByRole('spinbutton', { name: 'Plank hold (sec)' }).inputValue();
   expect(Number(plankVal)).toBeGreaterThanOrEqual(1);
 });
+
+test('mile walk accepts mm:ss, shows mph, persists seconds', async ({ page }) => {
+  await page.goto('/fit-test');
+  await expect(page.getByRole('heading', { name: 'Scale' }).first()).toBeVisible();
+  await advanceTo(page, '1-mile walk/run');
+  await page.getByPlaceholder('17:00').fill('17:00');
+  await expect(page.getByText(/mph over 1 mile/)).toBeVisible();
+  await advanceTo(page, 'Review');
+  await expect.poll(async () => {
+    const rows = await readCheckIns(page);
+    return rows.find((r) => r.values?.mileSec != null)?.values.mileSec ?? 0;
+  }, { timeout: 5000 }).toBe(1020);
+});

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ageRangeToYears, ageYearsToRange, makeSyncDoc, mergeById, profileToRemoteRow, remoteRowToProfilePatch,
+  ageRangeToYears, ageYearsToRange, makeSyncDoc, mergeById, profileToRemoteRow, pushWithRetry, remoteRowToProfilePatch,
   type SyncDocKey
 } from './sync';
 import type { UserProfile } from './profile';
@@ -57,5 +57,37 @@ describe('profile remote mapping', () => {
       name: 'Jerry', gender: 'male', heightCm: 178, ageYears: 40
     });
     expect(remoteRowToProfilePatch(null)).toEqual({});
+  });
+});
+
+describe('pushWithRetry', () => {
+  const noSleep = async () => {};
+  it('succeeds on first attempt without sleeping', async () => {
+    let calls = 0;
+    const sleeps: number[] = [];
+    const ok = await pushWithRetry(async () => { calls++; return true; }, 3, 10, async (ms) => { sleeps.push(ms); });
+    expect(ok).toBe(true);
+    expect(calls).toBe(1);
+    expect(sleeps).toEqual([]);
+  });
+  it('retries with exponential backoff until success', async () => {
+    let calls = 0;
+    const sleeps: number[] = [];
+    const ok = await pushWithRetry(async () => { calls++; return calls >= 3; }, 3, 10, async (ms) => { sleeps.push(ms); });
+    expect(ok).toBe(true);
+    expect(calls).toBe(3);
+    expect(sleeps).toEqual([10, 20]);
+  });
+  it('gives up after attempts and reports failure', async () => {
+    let calls = 0;
+    const ok = await pushWithRetry(async () => { calls++; return false; }, 3, 10, noSleep);
+    expect(ok).toBe(false);
+    expect(calls).toBe(3);
+  });
+  it('treats a thrown attempt as failure and keeps retrying', async () => {
+    let calls = 0;
+    const ok = await pushWithRetry(async () => { calls++; if (calls < 2) throw new Error('offline'); return true; }, 3, 10, noSleep);
+    expect(ok).toBe(true);
+    expect(calls).toBe(2);
   });
 });

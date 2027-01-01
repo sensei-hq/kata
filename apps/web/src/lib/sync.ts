@@ -177,6 +177,39 @@ export async function pushSyncDocs(authUserId: string, authEmail: string): Promi
   }
 }
 
+/** Retry a boolean attempt with exponential backoff; a thrown
+ * attempt counts as failure. Defaults: 3 attempts (600ms, 1200ms). */
+export async function pushWithRetry(
+  fn: () => Promise<boolean>,
+  attempts = 3,
+  baseDelayMs = 600,
+  sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))
+): Promise<boolean> {
+  for (let i = 0; i < attempts; i++) {
+    if (await fn().catch(() => false)) return true;
+    if (i < attempts - 1) await sleep(baseDelayMs * 2 ** i);
+  }
+  return false;
+}
+
+export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'failed';
+
+let syncStatus: SyncStatus = 'idle';
+const syncListeners = new Set<(s: SyncStatus) => void>();
+const syncWaiters: Array<{ resolve: (ok: boolean) => void; afterStart: number }> = [];
+let cyclesStarted = 0;
+
+function setSyncStatus(s: SyncStatus): void {
+  syncStatus = s;
+  for (const cb of syncListeners) cb(s);
+}
+
+export function subscribeSyncStatus(cb: (s: SyncStatus) => void): () => void {
+  syncListeners.add(cb);
+  cb(syncStatus);
+  return () => { syncListeners.delete(cb); };
+}
+
 let pushTimer: ReturnType<typeof setTimeout> | null = null;
 let pushInflight = false;
 let pushQueued: { id: string; email: string } | null = null;
@@ -186,13 +219,30 @@ async function runQueuedPush(): Promise<void> {
   pushInflight = true;
   const args = pushQueued;
   pushQueued = null;
-  try {
-    await pushSyncDocs(args.id, args.email);
-  } catch {
-    // Sync is fire-and-forget; the next trigger retries.
+  setSyncStatus('syncing');
+  const myStart = ++cyclesStarted;
+  const ok = await pushWithRetry(() => pushSyncDocs(args.id, args.email)).catch(() => false);
+  setSyncStatus(ok ? 'synced' : 'failed');
+  // Resolve only waiters enqueued before this cycle started.
+  for (let i = syncWaiters.length - 1; i >= 0; i--) {
+    if (syncWaiters[i].afterStart < myStart) {
+      syncWaiters[i].resolve(ok);
+      syncWaiters.splice(i, 1);
+    }
   }
   pushInflight = false;
   if (pushQueued) void runQueuedPush();
+}
+
+/** Push now (no debounce) and resolve with the outcome — the
+ * explicit Save-button path: attempt remote save, retry, report. */
+export function syncNow(authUserId: string, authEmail: string): Promise<boolean> {
+  if (!supabaseClient || !authEmail) return Promise.resolve(false);
+  pushQueued = { id: authUserId, email: authEmail };
+  if (pushTimer) clearTimeout(pushTimer);
+  const done = new Promise<boolean>((resolve) => { syncWaiters.push({ resolve, afterStart: cyclesStarted }); });
+  void runQueuedPush();
+  return done;
 }
 
 /** Debounced push for mutation call sites (session saved, plan

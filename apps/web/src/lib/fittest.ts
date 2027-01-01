@@ -72,7 +72,7 @@ export const FIT_METRICS: FitMetric[] = [
   { key: 'burpees', label: 'Burpees', unit: 'reps', category: 'performance', direction: 'higher', step: '1', timerSec: 60, counter: true, target: 12, optional: true, instructions: 'Optional finisher: max burpees in 1 minute. Chest to floor, jump (or step) up. Skip freely.', variantHint: 'e.g. full / step-back' },
   { key: 'sitReachCm', label: 'Sit & reach', unit: 'cm', category: 'performance', direction: 'higher', step: '0.5', instructions: 'Sit, legs straight, reach toward/past your toes. Record cm short of toes as negative, past toes as positive. Best of 2, no bouncing.' },
   { key: 'restingHr', label: 'Resting heart rate', unit: 'bpm', category: 'performance', direction: 'lower', step: '1', min: 30, max: 130, instructions: 'Before getting up, or seated after 5 quiet minutes. From watch/scale or count pulse 30s × 2.' },
-  { key: 'mileSec', label: '1-mile walk/run', unit: 'sec', category: 'performance', direction: 'lower', step: '1', optional: true, instructions: 'Optional: time for 1 mile, walk or run — same route/mode weekly. Enter total seconds (e.g. 12:30 = 750).', variantHint: 'e.g. walk / jog / treadmill' }
+  { key: 'mileSec', label: '1-mile walk/run', unit: 'sec', category: 'performance', direction: 'lower', step: '1', timerSec: 0, optional: true, instructions: 'Optional: time for 1 mile, walk or run — same route/mode weekly. Use the timer or enter mm:ss (e.g. 17:00).', variantHint: 'indoor / outdoor · treadmill speed mph · walk / jog / run' }
 ];
 
 export const FIT_METRIC_BY_KEY = new Map(FIT_METRICS.map((m) => [m.key, m]));

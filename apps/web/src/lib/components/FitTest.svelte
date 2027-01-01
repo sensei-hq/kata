@@ -23,6 +23,7 @@ import FireBold from '~icons/solar/fire-bold';
     sparklinePoints, type FitCheckIn, type FitMetric, type FitMetricKey, type FitSettings, type FitSex, type FitTiming
   } from '$lib/fittest';
   import { activeUserId, newId } from '$lib/types';
+  import { supabaseEnabled } from '$lib/supabase';
 
   let {
     today,
@@ -30,7 +31,8 @@ import FireBold from '~icons/solar/fire-bold';
     checkIns,
     settings,
     sexBase,
-    onChange
+    onChange,
+    onSyncNow
   }: {
     today: string;
     selectedDate: string;
@@ -39,6 +41,8 @@ import FireBold from '~icons/solar/fire-bold';
     /** Chosen chibi base — drives sex-aware measurement guidance. */
     sexBase: 'lin' | 'shao';
     onChange: (checkIns: FitCheckIn[], settings: FitSettings, saved?: FitCheckIn) => void;
+    /** Attempt an immediate remote sync (with retries); resolves the outcome. */
+    onSyncNow?: () => Promise<boolean>;
   } = $props();
 
   const due = $derived(fitDueInfo(checkIns, today, settings.dueWeekday));
@@ -226,6 +230,10 @@ import FireBold from '~icons/solar/fire-bold';
   }
 
   function toDisplay(metric: FitMetric, canonical: number): string {
+    if (metric.key === 'mileSec') {
+      const s = Math.round(canonical);
+      return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    }
     if (metric.key === 'weightKg' || metric.key === 'muscleMassKg') {
       return String(Math.round((weightUnit === 'lb' ? canonical * 2.20462 : canonical) * 10) / 10);
     }
@@ -235,6 +243,15 @@ import FireBold from '~icons/solar/fire-bold';
     return String(canonical);
   }
   function fromDisplay(metric: FitMetric, raw: string): number | undefined {
+    if (metric.key === 'mileSec') {
+      const t = raw.trim();
+      if (t.includes(':')) {
+        const [m, s] = t.split(':').map(Number);
+        return Number.isFinite(m) && Number.isFinite(s) ? m * 60 + s : undefined;
+      }
+      const plain = parseFloat(t);
+      return Number.isFinite(plain) ? plain : undefined;
+    }
     const n = parseFloat(raw);
     if (!Number.isFinite(n)) return undefined;
     if (metric.key === 'weightKg' || metric.key === 'muscleMassKg') {
@@ -370,7 +387,15 @@ import FireBold from '~icons/solar/fire-bold';
       return;
     }
     step = -1;
-    saveMsg = `Check-in saved for ${formatDay(record.day)}`;
+    if (!supabaseEnabled) {
+      saveMsg = `Saved on this device for ${formatDay(record.day)} (local mode — no sync configured).`;
+      return;
+    }
+    saveMsg = 'Saved on this device — syncing…';
+    const ok = await onSyncNow?.().catch(() => false);
+    saveMsg = ok
+      ? `Saved and synced ✓ for ${formatDay(record.day)}`
+      : `Saved on this device for ${formatDay(record.day)} — sync failed; will retry automatically.`;
   }
 
   async function removeCheckIn(id: string) {
@@ -626,9 +651,18 @@ import FireBold from '~icons/solar/fire-bold';
           <button class="btn2" onclick={() => { counter += 1; draft[metric.key] = String(counter); void persistDraft(); }} aria-label="One more rep">+</button>
         </div>
       {/if}
-      <label class="fit-field">{metric.label} ({metric.unit})
-        <input type="number" inputmode="decimal" step={metric.step} bind:value={draft[metric.key]} onchange={() => void persistDraft()} placeholder="Skip = leave blank" />
-      </label>
+      {#if metric.key === 'mileSec'}
+        <label class="fit-field">{metric.label} (mm:ss)
+          <input type="text" inputmode="numeric" bind:value={draft[metric.key]} onchange={() => void persistDraft()} placeholder="17:00" />
+        </label>
+        {#if draftStr('mileSec') && fromDisplay(metric, draftStr('mileSec'))}
+          <div class="sub">≈ {(3600 / fromDisplay(metric, draftStr('mileSec'))!).toFixed(1)} mph over 1 mile</div>
+        {/if}
+      {:else}
+        <label class="fit-field">{metric.label} ({metric.unit})
+          <input type="number" inputmode="decimal" step={metric.step} bind:value={draft[metric.key]} onchange={() => void persistDraft()} placeholder="Skip = leave blank" />
+        </label>
+      {/if}
       {#if metric.variantHint}
         <label class="fit-field">Variant
           <input type="text" bind:value={draftVariants[metric.key]} placeholder={metric.variantHint} />

@@ -153,3 +153,91 @@ test('fresh device pulls profile, plan and tracking after magic-link sign-in', a
   const sessionsDoc = flat.find((r) => r.doc_key === 'sessions');
   expect(Array.isArray(sessionsDoc?.doc.data) ? (sessionsDoc.doc.data as unknown[]).length : 0).toBe(1);
 });
+
+// --- Save-button sync reporting (DR-36) ---
+
+async function setupSyncedPage(
+  page: import('@playwright/test').Page,
+  shouldFailPost: (n: number) => boolean,
+  pushes: Array<Array<{ doc_key: string; doc: { data: unknown } }>>
+) {
+  let posts = 0;
+  await page.addInitScript((authUserId) => {
+    const session = {
+      access_token: 'fake-access-token',
+      refresh_token: 'fake-refresh-token',
+      expires_in: 3600,
+      expires_at: Math.floor(Date.now() / 1000) + 3600,
+      token_type: 'bearer',
+      user: {
+        id: authUserId, email: 'jerry@example.com', aud: 'authenticated', role: 'authenticated',
+        app_metadata: { provider: 'email' }, user_metadata: {}, created_at: new Date().toISOString()
+      }
+    };
+    try { localStorage.setItem('sb-twhnyjdswgpnrozmagkw-auth-token', JSON.stringify(session)); } catch {}
+  }, AUTH_USER_ID);
+  await page.route('https://twhnyjdswgpnrozmagkw.supabase.co/**', async (route) => {
+    const url = route.request().url();
+    const json = (body: unknown, status = 200) =>
+      route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    if (url.includes('/auth/v1/user')) {
+      return json({ id: AUTH_USER_ID, email: EMAIL, aud: 'authenticated', role: 'authenticated' });
+    }
+    if (url.includes('/rest/v1/user_sync_docs')) {
+      if (route.request().method() === 'POST') {
+        posts++;
+        if (shouldFailPost(posts)) return json({ message: 'boom' }, 500);
+        pushes.push(JSON.parse(route.request().postData() ?? '[]'));
+        return json([], 201);
+      }
+      return json(DESKTOP_DOCS);
+    }
+    if (url.includes('/rest/v1/profiles')) {
+      if (route.request().method() === 'POST') return json([], 201);
+      return json({ display_name: 'Jerry', gender: 'male', height_cm: 178, age_range: '35-44' });
+    }
+    return json({}, 404);
+  });
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: /Push-ups, 20 of 108/ })).toBeVisible();
+}
+
+async function completeFitTestSave(page: import('@playwright/test').Page) {
+  await page.goto('/fit-test');
+  await expect(page.getByRole('heading', { name: 'Scale' }).first()).toBeVisible();
+  await page.locator('input[type="number"]').first().fill('80');
+  for (let i = 0; i < 25; i++) {
+    const save = page.getByRole('button', { name: 'Save check-in' });
+    if ((await save.count()) > 0) {
+      await save.dispatchEvent('click');
+      return;
+    }
+    await page.getByRole('button', { name: 'Next' }).first().dispatchEvent('click');
+    await page.waitForTimeout(150);
+  }
+  throw new Error('Save check-in never appeared');
+}
+
+test('fit test Save retries remote push and reports synced', async ({ page }) => {
+  const pushes: Array<Array<{ doc_key: string; doc: { data: unknown } }>> = [];
+  await setupSyncedPage(page, (n) => n <= 3, pushes);
+  await completeFitTestSave(page);
+  await expect(page.getByText(/Saved and synced/)).toBeVisible({ timeout: 15000 });
+  const fitDoc = pushes.flat().find((r) => r.doc_key === 'fitCheckIns');
+  const data = fitDoc?.doc.data as Array<{ values: { weightKg?: number } }>;
+  expect(Array.isArray(data) && data.some((c) => Math.abs((c.values.weightKg ?? 0) - 36.29) < 0.1)).toBe(true);
+});
+
+test('fit test Save reports sync failure but keeps the local record', async ({ page }) => {
+  const pushes: Array<Array<{ doc_key: string; doc: { data: unknown } }>> = [];
+  await setupSyncedPage(page, () => true, pushes);
+  await completeFitTestSave(page);
+  await expect(page.getByText(/sync failed/)).toBeVisible({ timeout: 20000 });
+  const local = await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((res, rej) => { const r = indexedDB.open('kata'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+    const rows = await new Promise<Array<{ values?: { weightKg?: number } }>>((res, rej) => { const r = db.transaction('fitCheckIns').objectStore('fitCheckIns').getAll(); r.onsuccess = () => res(r.result as Array<{ values?: { weightKg?: number } }>); r.onerror = () => rej(r.error); });
+    db.close();
+    return rows;
+  });
+  expect(local.some((c) => Math.abs((c.values?.weightKg ?? 0) - 36.29) < 0.1)).toBe(true);
+});

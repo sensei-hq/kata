@@ -62,7 +62,7 @@ import TvBold from '~icons/solar/tv-bold';
 import DangerBold from '~icons/solar/danger-bold';
   import { deleteAuthUserViaWorker, deleteRemoteUserData, fetchRemoteDisplayName, fetchRemoteProfile, requestMagicLink, signOutAuth, subscribeAuthUser, supabaseEnabled, upsertRemoteDisplayName, upsertRemoteProfile, waitForAuthUser } from '$lib/supabase';
   import { loadDbExercises, mergeDbExercises } from '$lib/catalog';
-  import { profileToRemoteRow, pullSyncDocs, pushSyncDocs, queueSyncPush, remoteRowToProfilePatch } from '$lib/sync';
+  import { profileToRemoteRow, pullSyncDocs, pushSyncDocs, queueSyncPush, remoteRowToProfilePatch, subscribeSyncStatus, syncNow, type SyncStatus } from '$lib/sync';
   import Diet from '$lib/components/Diet.svelte';
   import StagedExerciseGuide from '$lib/components/StagedExerciseGuide.svelte';
   import StartSurface from '$lib/components/StartSurface.svelte';
@@ -614,6 +614,8 @@ import DangerBold from '~icons/solar/danger-bold';
   let magicLinkFailed = $state(false);
   let attemptedEmail = $state<string | null>(null);
   let confirmDelete = $state(false);
+  let syncStatus = $state<SyncStatus>('idle');
+  let lastSyncedAt = $state<number | null>(null);
   const gateState = $derived(gateStateFor({
     loaded, hasProfile: profile !== null, authConfirmedNoProfile: pendingEmail !== null,
     linkSent: magicLinkSentEmail !== null, linkFailed: magicLinkFailed, supabaseEnabled
@@ -859,6 +861,12 @@ import DangerBold from '~icons/solar/danger-bold';
 
   function queueSync() {
     if (authUserId && profile?.email) queueSyncPush(authUserId, profile.email);
+  }
+
+  /** Explicit remote-sync attempt with retries (Save buttons). */
+  function syncNowForFitTest(): Promise<boolean> {
+    if (authUserId && profile?.email) return syncNow(authUserId, profile.email);
+    return Promise.resolve(false);
   }
 
   async function load() {
@@ -1261,6 +1269,10 @@ import DangerBold from '~icons/solar/danger-bold';
     const onMotionChange = (e: MediaQueryListEvent) => (motionAllowed = !e.matches);
     motion.addEventListener?.('change', onMotionChange);
     load().then(initFolder).catch((e) => (errorMsg = String(e)));
+    const unsubSync = subscribeSyncStatus((s) => {
+      syncStatus = s;
+      if (s === 'synced') lastSyncedAt = Date.now();
+    });
     const unsubAuth = subscribeAuthUser(() => {
       if (loaded && !profile) void load().catch(() => {});
     });
@@ -1293,6 +1305,7 @@ import DangerBold from '~icons/solar/danger-bold';
       }
     }
     return () => {
+      unsubSync();
       unsubAuth();
       motion.removeEventListener?.('change', onMotionChange);
       document.removeEventListener('visibilitychange', onVisibility);
@@ -3668,7 +3681,7 @@ import DangerBold from '~icons/solar/danger-bold';
   {/if}
 
   {#if view === 'fitTest'}
-    <FitTest today={todayKey} {selectedDate} checkIns={fitCheckIns} settings={fitSettings} sexBase={sexBase} onChange={onFitChange} />
+    <FitTest today={todayKey} {selectedDate} checkIns={fitCheckIns} settings={fitSettings} sexBase={sexBase} onChange={onFitChange} onSyncNow={syncNowForFitTest} />
   {/if}
 
   {#if view === 'diet'}
@@ -4154,6 +4167,7 @@ import DangerBold from '~icons/solar/danger-bold';
         settings, snapshot metadata, programs, your active plan, Fit Test check-ins and diet
         settings/templates/logs, but never your selfie or meal photos — those blobs stay on this device.
       </div>
+      <div class="sub" style="margin-top:8px">{syncStatus === 'synced' ? `Synced${lastSyncedAt ? ` · ${new Date(lastSyncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}` : syncStatus === 'syncing' ? 'Syncing…' : syncStatus === 'failed' ? 'Sync failed — retries on the next change or connection.' : 'Sync idle — changes push automatically when signed in.'}</div>
       <button class="btn btn-wide" style="margin-top:14px" onclick={exportData}>Export JSON</button>
       <button class="btn2 btn-wide" style="margin-top:8px" onclick={() => importInput?.click()}>Import JSON (replaces local data)</button>
       <input type="file" accept="application/json" bind:this={importInput} onchange={onImportFile} style="display:none" />

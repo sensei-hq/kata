@@ -4,16 +4,21 @@
    * (Focus mode). The current chibi loop only shows a couple of poses —
    * this guide carries the full sequence until the 12-stage animation
    * lands; it never claims the loop shows all stages. */
-  import { SURYA_STAGES, SURYA_REFERENCE_URL, leadLegForRound, wrapStage } from '$lib/surya';
+  import { SURYA_STAGES, SURYA_REFERENCE_URL, leadLegForRound, type SuryaStage } from '$lib/surya';
 
   let {
     variant = 'card',
     playing = true,
     showPace = false,
     showStrip = true,
+    stages = SURYA_STAGES,
+    title = 'Surya Namaskar',
     stageIdx = $bindable(0)
   }: {
     variant?: 'card' | 'focus';
+    /** Stage sequence (defaults to Surya's 12 — generic staged guide, DR-28). */
+    stages?: SuryaStage[];
+    title?: string;
     /** Auto-advance only runs while playing (Focus play/pause drives it). */
     playing?: boolean;
     showPace?: boolean;
@@ -26,12 +31,13 @@
   /** Seconds per stage; 0 = manual step-through only. */
   let paceSec = $state(0);
 
-  const stage = $derived(SURYA_STAGES[stageIdx]);
+  const stage = $derived(stages[stageIdx]);
+  const wrapStage = (i: number) => ((i % stages.length) + stages.length) % stages.length;
   const leadLeg = $derived(leadLegForRound(round));
 
   function step(delta: number) {
     const next = stageIdx + delta;
-    if (next >= SURYA_STAGES.length) round += 1;
+    if (next >= stages.length) round += 1;
     else if (next < 0 && round > 1) round -= 1;
     stageIdx = wrapStage(next);
   }
@@ -46,15 +52,15 @@
   });
 </script>
 
-<div class="surya-guide {variant === 'focus' ? 'surya-guide-focus' : ''}" aria-label="Surya Namaskar 12-stage guide">
+<div class="surya-guide {variant === 'focus' ? 'surya-guide-focus' : ''}" aria-label="{title} {stages.length}-stage guide">
   <div class="surya-head">
-    <span class="surya-title">Surya Namaskar · 12 stages</span>
+    <span class="surya-title">{title} · {stages.length} stages</span>
     <span class="surya-round">Round {round} · {leadLeg} leg leads</span>
   </div>
 
   {#if showStrip}
-    <div class="surya-strip" role="group" aria-label="Stage 1 to 12">
-      {#each SURYA_STAGES as s, i (s.n)}
+    <div class="surya-strip" role="group" aria-label="Stage 1 to {stages.length}">
+      {#each stages as s, i (s.n)}
         <button
           class="surya-dot {i === stageIdx ? 'on' : ''} {i < stageIdx ? 'done' : ''}"
           aria-label="Stage {s.n}: {s.sanskrit}"
@@ -66,7 +72,7 @@
   {/if}
 
   <div class="surya-stage" aria-live="polite">
-    <div class="surya-stage-num" aria-hidden="true">{stage.n}<span>/12</span></div>
+    <div class="surya-stage-num" aria-hidden="true">{stage.n}<span>/{stages.length}</span></div>
     <div class="surya-stage-main">
       <div class="surya-sanskrit">{stage.sanskrit}</div>
       <div class="surya-english">{stage.english}</div>
@@ -95,7 +101,7 @@
   </div>
 
   <div class="surya-note">
-    1 round = 12 stages, prayer to prayer; alternate the leading leg each round.
+    1 round = {stages.length} stages, prayer to prayer; alternate the leading leg each round.
     The chibi loop is a short preview (a couple of poses) — follow these stages for the full round.
     <a href={SURYA_REFERENCE_URL} target="_blank" rel="noopener noreferrer">Watch a reference round ↗</a>
   </div>

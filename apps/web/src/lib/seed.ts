@@ -5,6 +5,7 @@
  * filler (COMBAT 30 / COMBAT 45), Sun 2027-01-03 rest.
  */
 import { addDays, dateKey } from './dates';
+import { SURYA_STAGES } from './surya';
 
 export interface Track {
   id: string;
@@ -170,6 +171,18 @@ export function parseDateKey(key: string): Date {
   return new Date(y, m - 1, d);
 }
 
+/** One stage of a multi-stage exercise (generic shape — mirrors
+ * metadata.exercises.stages jsonb, DR-28). `anim` is a public chibi
+ * asset path resolved via assetUrl(); personal media never lives here. */
+export interface StageDef {
+  name: string;
+  sanskrit?: string;
+  cue?: string;
+  breath?: string;
+  anim?: string;
+  leadLeg?: boolean;
+}
+
 export interface ExerciseDef {
   id: string;
   name: string;
@@ -179,15 +192,19 @@ export interface ExerciseDef {
   basisSets: number;
   basisReps: number;
   target: number;
+  /** Public chibi loop asset path (resolved via assetUrl). */
+  anim?: string;
+  /** Present for multi-stage exercises (e.g. Surya's 12 stages). */
+  stages?: StageDef[];
 }
 
 export const DAILY_108: ExerciseDef[] = [
-  { id: 'surya-namaskar', name: 'Surya Namaskar', variants: ['Full sequence', 'Half / modified'], defaultVariant: 'Full sequence', defaultMode: 'planned', basisSets: 2, basisReps: 12, target: 108 },
-  { id: 'push-ups', name: 'Push-ups', variants: ['Incline', 'Knee', 'Standard', 'Diamond', 'Wide', 'Narrow', 'Decline', 'Pike', 'Archer', 'Weighted', 'Up-and-down plank', 'Push-up row', 'Single-leg', 'Rotational (T)', 'Climber', 'Handstand (wall)', 'One-arm'], defaultVariant: 'Standard', defaultMode: 'planned', basisSets: 3, basisReps: 12, target: 108 },
-  { id: 'squats', name: 'Squats', variants: ['Bodyweight', 'Goblet', 'Barbell'], defaultVariant: 'Bodyweight', defaultMode: 'open', basisSets: 3, basisReps: 18, target: 108 },
-  { id: 'lunges', name: 'Lunges', variants: ['Bodyweight · per leg', 'Dumbbell', 'Walking'], defaultVariant: 'Bodyweight · per leg', defaultMode: 'planned', basisSets: 3, basisReps: 12, target: 108 },
-  { id: 'pull-ups', name: 'Pull-ups', variants: ['Dead hang', 'Scapular pull', 'Assisted · band', 'Assisted · machine', 'Chin-up', 'Neutral grip', 'Strict', 'Negative', 'Weighted', 'Muscle-up', 'Single-arm hang', 'One-arm'], defaultVariant: 'Assisted · band', defaultMode: 'open', basisSets: 2, basisReps: 6, target: 108 },
-  { id: 'abs', name: 'Abs', variants: ['Knee strikes (hiza-geri)', 'Side leg raises (yoko-geri prep)', 'V-ups', 'Flutter kicks', 'Horse stance (kiba-dachi)', 'Crunches', 'Hanging leg raises', 'Standing leg raises'], defaultVariant: 'Crunches', defaultMode: 'planned', basisSets: 3, basisReps: 12, target: 108 }
+  { id: 'surya-namaskar', name: 'Surya Namaskar', variants: ['Full sequence', 'Half / modified'], defaultVariant: 'Full sequence', defaultMode: 'planned', basisSets: 2, basisReps: 12, target: 108, anim: 'anim-surya.webp', stages: SURYA_STAGES.map((s) => ({ name: s.english, sanskrit: s.sanskrit, cue: s.cue, breath: s.breath, anim: `anim-surya-${s.n}.webp`, ...(s.leadLeg ? { leadLeg: true } : {}) })) },
+  { id: 'push-ups', name: 'Push-ups', variants: ['Incline', 'Knee', 'Standard', 'Diamond', 'Wide', 'Narrow', 'Decline', 'Pike', 'Archer', 'Weighted', 'Up-and-down plank', 'Push-up row', 'Single-leg', 'Rotational (T)', 'Climber', 'Handstand (wall)', 'One-arm'], defaultVariant: 'Standard', defaultMode: 'planned', basisSets: 3, basisReps: 12, target: 108, anim: 'anim-pushup.webp' },
+  { id: 'squats', name: 'Squats', variants: ['Bodyweight', 'Goblet', 'Barbell'], defaultVariant: 'Bodyweight', defaultMode: 'open', basisSets: 3, basisReps: 18, target: 108, anim: 'anim-squat.webp' },
+  { id: 'lunges', name: 'Lunges', variants: ['Bodyweight · per leg', 'Dumbbell', 'Walking'], defaultVariant: 'Bodyweight · per leg', defaultMode: 'planned', basisSets: 3, basisReps: 12, target: 108, anim: 'anim-lunge.webp' },
+  { id: 'pull-ups', name: 'Pull-ups', variants: ['Dead hang', 'Scapular pull', 'Assisted · band', 'Assisted · machine', 'Chin-up', 'Neutral grip', 'Strict', 'Negative', 'Weighted', 'Muscle-up', 'Single-arm hang', 'One-arm'], defaultVariant: 'Assisted · band', defaultMode: 'open', basisSets: 2, basisReps: 6, target: 108, anim: 'anim-pullup.webp' },
+  { id: 'abs', name: 'Abs', variants: ['Knee strikes (hiza-geri)', 'Side leg raises (yoko-geri prep)', 'V-ups', 'Flutter kicks', 'Horse stance (kiba-dachi)', 'Crunches', 'Hanging leg raises', 'Standing leg raises'], defaultVariant: 'Crunches', defaultMode: 'planned', basisSets: 3, basisReps: 12, target: 108, anim: 'anim-abs.webp' }
 ];
 
 export const DAILY_TARGET_TOTAL = DAILY_108.reduce((a, e) => a + e.target, 0); // 648

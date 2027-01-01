@@ -16,10 +16,10 @@
     setPracticePreset, setPracticeRunning, togglePractice, wrapIndex, type PracticeTimer
   } from '$lib/focus';
   import {
-    DEFAULT_GAP_SEC, SET_REST_SEC, SURYA_STAGE_SEC, animSecFor, nextGapSec,
-    repPosition, suryaPosition
+    DEFAULT_GAP_SEC, DEFAULT_STAGE_SEC, SET_REST_SEC, animSecFor, nextGapSec,
+    repPosition, stagePosition
   } from '$lib/cadence';
-  import { SURYA_STAGES, leadLegForRound } from '$lib/surya';
+  import { leadLegForRound } from '$lib/surya';
   import { LOAD_OPTIONS, composeLoad, splitLoad } from '$lib/load';
   import { LOCAL_USER_ID, activeUserId, newId, setActiveUserId, type AvatarSettings, type AvatarSnapshot, type ExerciseState, type ManualActivityInput, type PauseInterval, type SessionRecord, type SessionStatus, type TrackSettings, type TrackingMode, type WeightRecord } from '$lib/types';
 
@@ -208,23 +208,20 @@ import DangerBold from '~icons/solar/danger-bold';
       ytErrors = ['Paste a playlist link first.'];
       return;
     }
-    let key = '';
     try {
-      key = localStorage.getItem('kata-yt-api-key') || '';
-    } catch {}
-    if (!key) key = (import.meta.env.VITE_YT_API_KEY as string | undefined) || '';
-    if (!key) {
-      ytInfoMsg = 'Auto-fill needs a YouTube API key (VITE_YT_API_KEY in apps/web/.env, or localStorage kata-yt-api-key) — fill title/creator manually below.';
-      return;
-    }
-    try {
-      const plRes = await fetch(`https://www.googleapis.com/youtube/v3/playlists?part=snippet&id=${parsed.playlistId}&key=${key}`);
+      // Key lives server-side in the Worker (YT_API_KEY secret) — the
+      // browser only ever calls same-origin /api/yt/* (see src/worker.ts).
+      const plRes = await fetch(`/api/yt/playlists?part=snippet&id=${parsed.playlistId}`);
+      if (!plRes.ok) {
+        ytInfoMsg = 'Auto-fill unavailable (YouTube key configured server-side in Cloudflare) — fill title/creator manually below.';
+        return;
+      }
       const pl = await plRes.json();
       const sn = pl?.items?.[0]?.snippet;
       let items: YtCalendarItem[] = [];
       let pageToken = '';
       for (let pg = 0; pg < 2 && items.length < 100; pg++) {
-        const res = await fetch(`https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&playlistId=${parsed.playlistId}&maxResults=50&key=${key}${pageToken ? `&pageToken=${pageToken}` : ''}`);
+        const res = await fetch(`/api/yt/playlistItems?part=snippet&playlistId=${parsed.playlistId}&maxResults=50${pageToken ? `&pageToken=${pageToken}` : ''}`);
         const data = await res.json();
         for (const it of data?.items ?? []) {
           const s = it?.snippet;
@@ -235,7 +232,7 @@ import DangerBold from '~icons/solar/danger-bold';
         if (!pageToken) break;
       }
       if (items.length) {
-        const vRes = await fetch(`https://www.googleapis.com/youtube/v3/videos?part=contentDetails&id=${items.map((i) => i.videoId).join(',')}&key=${key}`);
+        const vRes = await fetch(`/api/yt/videos?part=contentDetails&id=${items.map((i) => i.videoId).join(',')}`);
         const vData = await vRes.json();
         const dur = new Map<string, number>();
         for (const v of vData?.items ?? []) {
@@ -534,28 +531,28 @@ import DangerBold from '~icons/solar/danger-bold';
   let planTotal = $state(108);
   let selLoad: string = $state('None');
   let setupStage = $state(0);
-  let suryaCountdown = $state<number | null>(null);
-  let suryaCountTimer: ReturnType<typeof setInterval> | null = null;
-  function cancelSuryaCountdown() {
-    if (suryaCountTimer) clearInterval(suryaCountTimer);
-    suryaCountTimer = null;
-    suryaCountdown = null;
+  let stageCountdown = $state<number | null>(null);
+  let stageCountTimer: ReturnType<typeof setInterval> | null = null;
+  function cancelStageCountdown() {
+    if (stageCountTimer) clearInterval(stageCountTimer);
+    stageCountTimer = null;
+    stageCountdown = null;
   }
-  /** Surya Start: 10-second Ready·Set·Go countdown, then the bout begins. */
-  function startSuryaCountdown() {
-    if (suryaCountdown !== null) {
-      cancelSuryaCountdown();
+  /** Staged-exercise Start: 10-second Ready·Set·Go countdown, then the bout begins. */
+  function startStageCountdown() {
+    if (stageCountdown !== null) {
+      cancelStageCountdown();
       return;
     }
-    suryaCountdown = 10;
-    suryaCountTimer = setInterval(() => {
+    stageCountdown = 10;
+    stageCountTimer = setInterval(() => {
       if (view !== 'setup') {
-        cancelSuryaCountdown();
+        cancelStageCountdown();
         return;
       }
-      suryaCountdown = (suryaCountdown ?? 1) - 1;
-      if (suryaCountdown <= 0) {
-        cancelSuryaCountdown();
+      stageCountdown = (stageCountdown ?? 1) - 1;
+      if (stageCountdown <= 0) {
+        cancelStageCountdown();
         startExercise();
       }
     }, 1000);
@@ -770,15 +767,18 @@ import DangerBold from '~icons/solar/danger-bold';
     const form = variant ? splitLoad(variant, variant).form : variant;
     if (exerciseId === 'abs') return absVariantTile(form ?? '').animSrc;
     if (form && LIB_VARIANT_ANIMS[`${exerciseId}:${form}`]) return LIB_VARIANT_ANIMS[`${exerciseId}:${form}`];
+    const d = DAILY_108.find((e) => e.id === exerciseId);
+    if (!form && d?.anim) return assetUrl(d.anim);
     return exerciseTile(exerciseId, form).animSrc;
   }
-  /** Surya preview loop: one shared chibi loop (a couple of poses);
-   * per-stage loops (anim-surya-<n>.webp) layer in here as DR-20
-   * batches land, with the static chibi as onerror fallback. */
-  function suryaStageAnim(n: number): string {
-    return n >= 1 && failedAnims.includes(assetUrl(`anim-surya-${n}.webp`))
-      ? assetUrl('anim-surya.webp')
-      : assetUrl(`anim-surya-${n}.webp`);
+  /** Per-stage preview loop when the stage carries an anim asset;
+   * falls back to the exercise tile loop when missing/failed. */
+  function stageAnimUrl(exerciseId: string | undefined, stage: { anim?: string }): string {
+    const fallback = exerciseTile(exerciseId ?? '', '').animSrc ?? '';
+    const anim = stage.anim;
+    if (!anim) return fallback;
+    const src = assetUrl(anim);
+    return failedAnims.includes(src) ? fallback : src;
   }
 
   function markAnimFailed(src: string | undefined) {
@@ -791,8 +791,13 @@ import DangerBold from '~icons/solar/danger-bold';
   // Cadence position of the live session: reps counted by completed
   // animation loops (Surya: stages + full rounds), gap learned per
   // exercise in ExerciseState.paceGapSec (see logExercise).
+  const activeStages = $derived.by(() => {
+    const id = active?.exerciseId;
+    const d = id ? DAILY_108.find((e) => e.id === id) : undefined;
+    return d?.stages?.length ? d.stages : null;
+  });
   const cadencePos = $derived.by(() => {
-    if (!active || active.kind !== 'daily108' || active.exerciseId === 'surya-namaskar') return null;
+    if (!active || active.kind !== 'daily108' || activeStages) return null;
     const st = active.exerciseId ? stateById.get(active.exerciseId) : undefined;
     return repPosition(elapsed, {
       animSec: animSecFor(active.exerciseId ?? ''),
@@ -801,12 +806,17 @@ import DangerBold from '~icons/solar/danger-bold';
       restSec: SET_REST_SEC
     });
   });
-  const suryaPos = $derived.by(() => {
-    if (!active || active.exerciseId !== 'surya-namaskar') return null;
-    const st = stateById.get('surya-namaskar');
-    return suryaPosition(elapsed, SURYA_STAGE_SEC, st?.paceGapSec ?? DEFAULT_GAP_SEC);
+  const stagePos = $derived.by(() => {
+    if (!active || !activeStages) return null;
+    const st = active.exerciseId ? stateById.get(active.exerciseId) : undefined;
+    return stagePosition(elapsed, activeStages.length, DEFAULT_STAGE_SEC, st?.paceGapSec ?? DEFAULT_GAP_SEC);
   });
-  const suryaStage = $derived(suryaPos ? SURYA_STAGES[suryaPos.stageIdx] : null);
+  const activeStage = $derived(stagePos && activeStages ? activeStages[stagePos.stageIdx] : null);
+  const sessionAnim = $derived.by(() => {
+    if (!active?.exerciseId) return undefined;
+    if (activeStage?.anim) return stageAnimUrl(active.exerciseId, activeStage);
+    return animFor(active.exerciseId, active.variant);
+  });
 
   // Practice runs (library entries on the activity screen): the pure
   // practice timer from $lib/focus, counting loops informally.
@@ -1941,8 +1951,8 @@ import DangerBold from '~icons/solar/danger-bold';
     active.endTs = Date.now();
     const st = active.exerciseId ? stateById.get(active.exerciseId) : undefined;
     const gap = st?.paceGapSec ?? DEFAULT_GAP_SEC;
-    if (active.exerciseId === 'surya-namaskar') {
-      stopCountedReps = suryaPosition(elapsedSec, SURYA_STAGE_SEC, gap).cycles;
+    if (activeStages) {
+      stopCountedReps = stagePosition(elapsedSec, activeStages.length, DEFAULT_STAGE_SEC, gap).cycles;
       correctSets = 1;
     } else {
       const pos = repPosition(elapsedSec, {
@@ -3143,23 +3153,23 @@ import DangerBold from '~icons/solar/danger-bold';
     {const def = $derived(DAILY_108[selIdx])}
     {const st = $derived(stateById.get(def.id))}
     <div class="card fit-h">
-      {#if def.id === 'surya-namaskar'}
-        {const stage = $derived(SURYA_STAGES[setupStage])}
+      {#if def.stages?.length}
+        {const stage = $derived(def.stages![setupStage])}
         {#snippet suryaRail()}
           <div class="tag">Stages</div>
-          {#each SURYA_STAGES as s, i (s.n)}
+          {#each def.stages! as s, i (i)}
             <button class="surya-tab {i === setupStage ? 'on' : ''}" aria-pressed={i === setupStage} onclick={() => (setupStage = i)}>
-              <span class="stage-num">{s.n}</span>
-              <span class="surya-tab-name">{s.english}</span>
+              <span class="stage-num">{i + 1}</span>
+              <span class="surya-tab-name">{s.name}</span>
             </button>
           {/each}
         {/snippet}
         {#snippet suryaPreview()}
           <div class="surya-pose-head">
-            <div class="surya-pose-num" aria-hidden="true">{stage.n}<span>/12</span></div>
+            <div class="surya-pose-num" aria-hidden="true">{setupStage + 1}<span>/{def.stages!.length}</span></div>
             <div class="surya-pose-titles">
-              <h3 class="surya-sanskrit">{stage.sanskrit}</h3>
-              <div class="surya-english">{stage.english}</div>
+              {#if stage.sanskrit}<h3 class="surya-sanskrit">{stage.sanskrit}</h3>{/if}
+              <div class="surya-english">{stage.name}</div>
               <p class="surya-pose-cue">{stage.cue}</p>
               {#if stage.leadLeg}
                 <div class="surya-lead">Lead with the {leadLegForRound(1)} leg this round — alternate each round.</div>
@@ -3168,16 +3178,16 @@ import DangerBold from '~icons/solar/danger-bold';
             <span class="surya-breath breath-{stage.breath}">{stage.breath}</span>
           </div>
           <div class="activity-media surya-anim">
-            {#if motionAllowed && !failedAnims.includes(suryaStageAnim(stage.n))}
-              <img class="mascot mascot-anim-img" src={suryaStageAnim(stage.n)} width="480" height="480" loading="lazy" decoding="async" alt="" aria-hidden="true" onerror={() => markAnimFailed(suryaStageAnim(stage.n))} />
+            {#if motionAllowed && !failedAnims.includes(stageAnimUrl(def.id, stage))}
+              <img class="mascot mascot-anim-img" src={stageAnimUrl(def.id, stage)} width="480" height="480" loading="lazy" decoding="async" alt="" aria-hidden="true" onerror={() => markAnimFailed(stageAnimUrl(def.id, stage))} />
             {:else}
-              <img class="mascot mascot-header-img" src={exerciseTile('surya-namaskar', '').staticSrc} width="480" height="480" loading="lazy" decoding="async" alt="" aria-hidden="true" />
+              <img class="mascot mascot-header-img" src={exerciseTile(def.id, '').staticSrc} width="480" height="480" loading="lazy" decoding="async" alt="" aria-hidden="true" />
             {/if}
           </div>
           <div class="row surya-navrow">
-            <button class="btn2" onclick={() => (setupStage = (setupStage + 11) % 12)} aria-label="Previous stage"><AltArrowLeftBold class="app-icon" width="1em" height="1em" aria-hidden="true" /> Prev</button>
-            <span class="sub">{stage.n} of 12</span>
-            <button class="btn2" onclick={() => (setupStage = (setupStage + 1) % 12)} aria-label="Next stage">Next <AltArrowRightBold class="app-icon" width="18" height="18" aria-hidden="true" /></button>
+            <button class="btn2" onclick={() => (setupStage = (setupStage + def.stages!.length - 1) % def.stages!.length)} aria-label="Previous stage"><AltArrowLeftBold class="app-icon" width="1em" height="1em" aria-hidden="true" /> Prev</button>
+            <span class="sub">{setupStage + 1} of {def.stages!.length}</span>
+            <button class="btn2" onclick={() => (setupStage = (setupStage + 1) % def.stages!.length)} aria-label="Next stage">Next <AltArrowRightBold class="app-icon" width="18" height="18" aria-hidden="true" /></button>
           </div>
         {/snippet}
         {#snippet suryaSide()}
@@ -3196,12 +3206,12 @@ import DangerBold from '~icons/solar/danger-bold';
           preview={suryaPreview}
           side={suryaSide}
           showCountdown={true}
-          countdown={suryaCountdown}
-          countdownLabel={suryaCountdown === null ? 'Ready · Set · Go' : suryaCountdown > 6 ? 'Ready…' : suryaCountdown > 3 ? 'Set…' : 'Go!'}
+          countdown={stageCountdown}
+          countdownLabel={stageCountdown === null ? 'Ready · Set · Go' : stageCountdown > 6 ? 'Ready…' : stageCountdown > 3 ? 'Set…' : 'Go!'}
           progressLabel={`${totals.perExercise[def.id] ?? 0} / ${def.target} today · ${Math.max(0, def.target - (totals.perExercise[def.id] ?? 0))} to go`}
           progressPct={((totals.perExercise[def.id] ?? 0) / def.target) * 100}
-          primaryLabel={suryaCountdown !== null ? 'Cancel' : 'Start'}
-          onPrimary={startSuryaCountdown}
+          primaryLabel={stageCountdown !== null ? 'Cancel' : 'Start'}
+          onPrimary={startStageCountdown}
           hint="10-second countdown, then the stages flow."
         />
       {:else}
@@ -3248,7 +3258,7 @@ import DangerBold from '~icons/solar/danger-bold';
         {#if splitLoad(st?.variant, def.defaultVariant).form === 'Horse stance (kiba-dachi)'}
           <div class="sub">Horse stance is rep-based: hold the stance, each punch counts as 1 rep.</div>
         {/if}
-      {:else if def.id !== 'surya-namaskar'}
+      {:else if !def.stages?.length}
         <div>
           {#each def.variants as v (v)}
             <button class="chip {splitLoad(st?.variant, def.defaultVariant).form === v ? 'on' : ''}" aria-pressed={splitLoad(st?.variant, def.defaultVariant).form === v} onclick={() => setVariant(v)}>{v}</button>
@@ -3256,7 +3266,7 @@ import DangerBold from '~icons/solar/danger-bold';
         </div>
       {/if}
 
-      {#if def.id !== 'surya-namaskar'}
+      {#if !def.stages?.length}
         <div class="sub" style="margin:14px 0 6px"><b>Weights / resistance</b></div>
         <div role="group" aria-label="Weights and resistance">
           {#each LOAD_OPTIONS as l (l)}
@@ -3405,14 +3415,14 @@ import DangerBold from '~icons/solar/danger-bold';
   {#if view === 'session' && active && active.kind === 'daily108'}
     <div class="card activity-stage-card">
       <div class="activity-stage">
-        <div class="activity-media {(suryaPos ? suryaPos.phase === 'gap' : cadencePos?.phase !== 'anim') ? 'is-gap' : ''}">
-          {#if active.exerciseId && motionAllowed && animFor(active?.exerciseId, active?.variant) && !failedAnims.includes(animFor(active?.exerciseId, active?.variant) ?? '')}
-            <img class="mascot mascot-anim-img" src={animFor(active?.exerciseId, active?.variant)} width="480" height="480" loading="lazy" decoding="async" alt="" aria-hidden="true" onerror={() => markAnimFailed(animFor(active?.exerciseId, active?.variant))} />
+        <div class="activity-media {(stagePos ? stagePos.phase === 'gap' : cadencePos?.phase !== 'anim') ? 'is-gap' : ''}">
+          {#if active.exerciseId && motionAllowed && sessionAnim && !failedAnims.includes(sessionAnim)}
+            <img class="mascot mascot-anim-img" src={sessionAnim} width="480" height="480" loading="lazy" decoding="async" alt="" aria-hidden="true" onerror={() => markAnimFailed(sessionAnim)} />
           {:else if active.exerciseId}
             <img class="mascot mascot-header-img" src={exerciseTile(active.exerciseId, active.variant).staticSrc} width="480" height="480" loading="lazy" decoding="async" alt="" aria-hidden="true" />
           {/if}
-          {#if suryaPos && suryaPos.phase === 'gap'}
-            <div class="activity-gap-badge">Breather · {Math.ceil(suryaPos.secLeft)}s</div>
+          {#if stagePos && stagePos.phase === 'gap'}
+            <div class="activity-gap-badge">Breather · {Math.ceil(stagePos.secLeft)}s</div>
           {:else if cadencePos && cadencePos.phase !== 'anim'}
             <div class="activity-gap-badge">{cadencePos.phase === 'rest' ? 'Set rest' : 'Pause'} · {Math.ceil(cadencePos.secLeft)}s</div>
           {/if}
@@ -3426,19 +3436,19 @@ import DangerBold from '~icons/solar/danger-bold';
           <div class="sub">{active.variant}{active.variant === 'Horse stance (kiba-dachi)' ? ' · each punch = 1 rep' : ''}</div>
           <div class="timer">{formatDuration(elapsed)}</div>
 
-          {#if suryaPos && suryaStage}
-            <div class="activity-counter" aria-live="polite">{suryaPos.stageIdx + 1}<span class="sub">/12 · round {suryaPos.cycles + 1}</span></div>
-            <div class="surya-sanskrit" style="text-align:center">{suryaStage.sanskrit}</div>
-            <div class="surya-english" style="text-align:center">{suryaStage.english}</div>
-            <div class="surya-cue" style="text-align:center">{suryaStage.cue}</div>
-            {#if suryaStage.leadLeg}
-              <div class="surya-lead" style="text-align:center">Lead with the {leadLegForRound(suryaPos.cycles + 1)} leg this round.</div>
+          {#if stagePos && activeStage}
+            <div class="activity-counter" aria-live="polite">{stagePos.stageIdx + 1}<span class="sub">/{activeStages?.length ?? '–'} · round {stagePos.cycles + 1}</span></div>
+            {#if activeStage.sanskrit}<div class="surya-sanskrit" style="text-align:center">{activeStage.sanskrit}</div>{/if}
+            <div class="surya-english" style="text-align:center">{activeStage.name}</div>
+            <div class="surya-cue" style="text-align:center">{activeStage.cue}</div>
+            {#if activeStage.leadLeg}
+              <div class="surya-lead" style="text-align:center">Lead with the {leadLegForRound(stagePos.cycles + 1)} leg this round.</div>
             {/if}
             <div class="sub" style="text-align:center;margin-top:6px">
-              <span class="surya-breath breath-{suryaStage.breath}">{suryaStage.breath}</span>
+              <span class="surya-breath breath-{activeStage.breath}">{activeStage.breath}</span>
             </div>
             <div class="sub" style="text-align:center;margin-top:6px">
-              {suryaPos.cycles} full round{suryaPos.cycles === 1 ? '' : 's'} counted · keep pace with the stages
+              {stagePos.cycles} full round{stagePos.cycles === 1 ? '' : 's'} counted · keep pace with the stages
             </div>
           {:else if cadencePos}
             <div class="activity-counter" aria-live="polite">{cadencePos.reps}</div>

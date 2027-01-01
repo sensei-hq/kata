@@ -12,8 +12,10 @@ export const MIN_GAP_SEC = 0.25;
 export const MAX_GAP_SEC = 30;
 /** Extra pause after each planned set, seconds. */
 export const SET_REST_SEC = 10;
-/** Surya stage hold before its gap, seconds. */
-export const SURYA_STAGE_SEC = 4;
+/** Default hold per stage (multi-stage exercises), seconds. */
+export const DEFAULT_STAGE_SEC = 4;
+/** Back-compat alias (Surya was the first staged exercise). */
+export const SURYA_STAGE_SEC = DEFAULT_STAGE_SEC;
 
 /** Approximate seconds per animation loop, by Daily 108 exercise. */
 const ANIM_SEC: Record<string, number> = {
@@ -78,25 +80,36 @@ export function repPosition(elapsedSec: number, c: RepCadence): RepPosition {
     : { reps: base + repInSet + 1, setIndex, repInSet, phase: 'gap', secLeft: cycle - offset };
 }
 
-export interface SuryaPosition {
-  /** Completed full rounds (12 stages). */
+export interface StagePosition {
+  /** Completed full rounds (all stages). */
   cycles: number;
   stageIdx: number;
   phase: 'stage' | 'gap';
   secLeft: number;
 }
 
-export function suryaPosition(elapsedSec: number, stageSec: number, gapSec: number): SuryaPosition {
+/** Generic staged-exercise position: stages advance with a gap between
+ * each; one cycle = one full round through every stage. */
+export function stagePosition(elapsedSec: number, stageCount: number, stageSec: number, gapSec: number): StagePosition {
   const t = Math.max(0, elapsedSec);
+  const count = Math.max(1, stageCount);
   const stageCycle = stageSec + gapSec;
-  const round = 12 * stageCycle;
+  const round = count * stageCycle;
   const cycles = Math.floor(t / round);
   const within = t - cycles * round;
-  const stageIdx = Math.floor(within / stageCycle);
-  const offset = within - stageIdx * stageCycle;
+  const rawIdx = Math.floor(within / stageCycle);
+  const stageIdx = Math.min(count - 1, rawIdx);
+  const offset = within - rawIdx * stageCycle;
   return offset < stageSec
     ? { cycles, stageIdx, phase: 'stage', secLeft: stageSec - offset }
     : { cycles, stageIdx, phase: 'gap', secLeft: stageCycle - offset };
+}
+
+export type SuryaPosition = StagePosition;
+
+/** Surya specialization (12 stages) — kept for existing callers/tests. */
+export function suryaPosition(elapsedSec: number, stageSec: number, gapSec: number): StagePosition {
+  return stagePosition(elapsedSec, 12, stageSec, gapSec);
 }
 
 /** Rescale the learned gap after a stop correction: counted loops vs

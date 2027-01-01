@@ -132,12 +132,9 @@ test('sharing to the public catalog requires confirming the playlist is public',
 });
 
 test('fetching playlist info enriches the form and builds a video calendar', async ({ page }) => {
-  await page.addInitScript(() => {
-    try {
-      localStorage.setItem('kata-yt-api-key', 'test-key');
-    } catch {}
-  });
-  await page.route('**googleapis**', async (route) => {
+  // Auto-fill calls the same-origin Worker proxy (/api/yt/*); the key
+  // itself is server-side (Cloudflare secret) and never in the client.
+  await page.route('**/api/yt/**', async (route) => {
     const url = route.request().url();
     if (url.includes('/playlists?')) {
       return route.fulfill({ json: { items: [{ snippet: { title: '30 Day Mobility Challenge', channelTitle: 'Mobility Channel' } }] } });

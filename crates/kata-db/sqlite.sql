@@ -87,7 +87,7 @@ CREATE TABLE "content_user_sync_docs" (
   -- dbd: content.user_sync_docs was a foreign key (user_id) to `auth.users` — emitted as no foreign key; `auth.users` is not in the emitted script (outside the scope, or not part of the project); a key to a table that is not there would fail the script, so it is left out — add it once the parent exists
 );
 
--- dbd: metadata.exercises was the comment `A single movement, reusable across routines and workouts (PRD §2.4). Reps OR duration, not both. catalog_exercise_id FK lands with the catalog schema (Phase 3).` — emitted as nothing; SQLite keeps no comment on a table
+-- dbd: metadata.exercises was the comment `A single movement, reusable across routines and workouts (PRD §2.4). Reps OR duration, not both. anim_url/variants/stages carry the public chibi presentation (DR-28): variants = [{name, difficulty_rank}], stages = [{name, sanskrit?, cue?, breath?, anim?, lead_leg?}] for multi-stage exercises (empty = single loop). Personal media never lands here — public asset refs only. catalog_exercise_id FK lands with the catalog schema (Phase 3).` — emitted as nothing; SQLite keeps no comment on a table
 CREATE TABLE "metadata_exercises" (
   -- dbd: `id` was `uuid` — emitted as TEXT; SQLite has no UUID type
   "id" TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))), 2) || '-' || substr('89ab', 1 + (abs(random()) % 4), 1) || substr(lower(hex(randomblob(2))), 2) || '-' || lower(hex(randomblob(6)))),
@@ -105,6 +105,11 @@ CREATE TABLE "metadata_exercises" (
   -- dbd: `default_duration` was `interval` — emitted as TEXT; SQLite has no interval type, so it is stored as its text form — adding it to a date, or comparing two of them, no longer works
   "default_duration" TEXT,
   "default_rest_sec" INTEGER,
+  "anim_url" TEXT,
+  -- dbd: `variants` was `jsonb` — emitted as TEXT; SQLite stores JSON as text; the engine will not validate it
+  "variants" TEXT NOT NULL DEFAULT '[]',
+  -- dbd: `stages` was `jsonb` — emitted as TEXT; SQLite stores JSON as text; the engine will not validate it
+  "stages" TEXT NOT NULL DEFAULT '[]',
   -- dbd: `catalog_exercise_id` was `uuid` — emitted as TEXT; SQLite has no UUID type
   "catalog_exercise_id" TEXT,
   "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -112,6 +117,7 @@ CREATE TABLE "metadata_exercises" (
   "sync_version" INTEGER NOT NULL DEFAULT 0,
   "is_deleted" INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY ("id"),
+  UNIQUE ("user_id", "name"),
   -- dbd: metadata.exercises was a foreign key (user_id) to `auth.users` — emitted as no foreign key; `auth.users` is not in the emitted script (outside the scope, or not part of the project); a key to a table that is not there would fail the script, so it is left out — add it once the parent exists
   -- dbd: metadata.exercises was a CHECK expression in PostgreSQL SQL (`exercise_type IN ('strength', 'cardio', 'stretch', 'mobility', 'balance', 'other')`) — emitted as the same check in SQLite's SQL; dbd wrote it again from PostgreSQL's parse tree — table names flattened, functions and operators mapped to SQLite's own — but the engines differ even where the SQL reads the same: LIKE ignores ASCII case, upper() and lower() change ASCII letters only, and values compare by column affinity — so the results are worth checking by hand
   CHECK ("exercise_type" IN ('strength', 'cardio', 'stretch', 'mobility', 'balance', 'other'))
@@ -213,6 +219,35 @@ CREATE TABLE "staging_calendars" (
   "updated_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   -- dbd: staging.calendars was a CHECK expression in PostgreSQL SQL (`origin IN ('builtin', 'extracted', 'searched', 'hand', 'catalog')`) — emitted as the same check in SQLite's SQL; dbd wrote it again from PostgreSQL's parse tree — table names flattened, functions and operators mapped to SQLite's own — but the engines differ even where the SQL reads the same: LIKE ignores ASCII case, upper() and lower() change ASCII letters only, and values compare by column affinity — so the results are worth checking by hand
   CHECK ("origin" IN ('builtin', 'extracted', 'searched', 'hand', 'catalog'))
+);
+
+-- dbd: staging.exercises was the comment `Seed landing table for metadata.exercises. Natural key (user_id, name); staging.import_05_exercises() generates ids on promotion and upserts on that key.` — emitted as nothing; SQLite keeps no comment on a table
+CREATE TABLE "staging_exercises" (
+  -- dbd: `user_id` was `uuid` — emitted as TEXT; SQLite has no UUID type
+  "user_id" TEXT NOT NULL,
+  "name" TEXT NOT NULL,
+  "description" TEXT,
+  "exercise_type" TEXT,
+  -- dbd: `muscle_groups` was `jsonb` — emitted as TEXT; SQLite stores JSON as text; the engine will not validate it
+  "muscle_groups" TEXT NOT NULL DEFAULT '[]',
+  -- dbd: `equipment_needed` was `jsonb` — emitted as TEXT; SQLite stores JSON as text; the engine will not validate it
+  "equipment_needed" TEXT NOT NULL DEFAULT '[]',
+  "default_sets" INTEGER,
+  "default_reps" INTEGER,
+  -- dbd: `default_duration` was `interval` — emitted as TEXT; SQLite has no interval type, so it is stored as its text form — adding it to a date, or comparing two of them, no longer works
+  "default_duration" TEXT,
+  "default_rest_sec" INTEGER,
+  "anim_url" TEXT,
+  -- dbd: `variants` was `jsonb` — emitted as TEXT; SQLite stores JSON as text; the engine will not validate it
+  "variants" TEXT NOT NULL DEFAULT '[]',
+  -- dbd: `stages` was `jsonb` — emitted as TEXT; SQLite stores JSON as text; the engine will not validate it
+  "stages" TEXT NOT NULL DEFAULT '[]',
+  -- dbd: `catalog_exercise_id` was `uuid` — emitted as TEXT; SQLite has no UUID type
+  "catalog_exercise_id" TEXT,
+  "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updated_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  -- dbd: staging.exercises was a CHECK expression in PostgreSQL SQL (`exercise_type IN ('strength', 'cardio', 'stretch', 'mobility', 'balance', 'other')`) — emitted as the same check in SQLite's SQL; dbd wrote it again from PostgreSQL's parse tree — table names flattened, functions and operators mapped to SQLite's own — but the engines differ even where the SQL reads the same: LIKE ignores ASCII case, upper() and lower() change ASCII letters only, and values compare by column affinity — so the results are worth checking by hand
+  CHECK ("exercise_type" IN ('strength', 'cardio', 'stretch', 'mobility', 'balance', 'other'))
 );
 
 -- dbd: staging.programs was the comment `Seed landing table for metadata.programs (seeding via staging, database/README.md). No surrogate id: rows carry the natural key (user_id, name) and staging.import_10_programs() generates ids on promotion, upserting on that key.` — emitted as nothing; SQLite keeps no comment on a table
@@ -1212,6 +1247,8 @@ CREATE INDEX "idx_workout_log_sets_exercise_id" ON "tracking_workout_log_sets" (
 -- dbd: metadata.programs_export was a view — emitted as nothing; it reads `auth.users`, which the script does not create — nothing in the project declares it — so it is left out and the script applies; anything that reads it is left out too
 
 -- dbd: metadata.workouts_export was a view — emitted as nothing; it reads `auth.users`, which the script does not create — nothing in the project declares it — so it is left out and the script applies; anything that reads it is left out too
+
+-- dbd: staging.import_05_exercises was a procedure — emitted as nothing; its body is PL/pgSQL or SQL that does not translate, and dbd holds it as opaque text — emitting it would look convertible and not be
 
 -- dbd: staging.import_10_programs was a procedure — emitted as nothing; its body is PL/pgSQL or SQL that does not translate, and dbd holds it as opaque text — emitting it would look convertible and not be
 

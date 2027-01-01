@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  animSecFor, nextGapSec, repPosition, suryaPosition,
+  animSecFor, nextGapSec, repPosition, stagePosition, suryaPosition,
+  DEFAULT_STAGE_SEC,
   MAX_GAP_SEC, MIN_GAP_SEC
 } from './cadence';
+import { DAILY_108 } from './seed';
 
 const planned = { animSec: 2, gapSec: 1, repsPerSet: 3, restSec: 10 };
 
@@ -34,6 +36,36 @@ describe('surya cadence', () => {
     expect(suryaPosition(4, 4, 2)).toMatchObject({ stageIdx: 0, phase: 'gap', secLeft: 2 });
     expect(suryaPosition(6, 4, 2)).toMatchObject({ stageIdx: 1, phase: 'stage' });
     expect(suryaPosition(72, 4, 2)).toMatchObject({ cycles: 1, stageIdx: 0, phase: 'stage' });
+  });
+});
+
+describe('generic staged cadence (DR-28)', () => {
+  it('stagePosition generalizes the cycle math to any stage count', () => {
+    expect(stagePosition(0, 3, 4, 2)).toMatchObject({ cycles: 0, stageIdx: 0, phase: 'stage', secLeft: 4 });
+    expect(stagePosition(4, 3, 4, 2)).toMatchObject({ stageIdx: 0, phase: 'gap', secLeft: 2 });
+    expect(stagePosition(8, 3, 4, 2)).toMatchObject({ cycles: 0, stageIdx: 1, phase: 'stage', secLeft: 2 });
+    expect(stagePosition(18, 3, 4, 2)).toMatchObject({ cycles: 1, stageIdx: 0, phase: 'stage' });
+  });
+
+  it('suryaPosition is the 12-stage specialization', () => {
+    for (const t of [0, 5, 13, 71, 72, 130]) {
+      expect(suryaPosition(t, 4, 2)).toEqual(stagePosition(t, 12, 4, 2));
+    }
+    expect(DEFAULT_STAGE_SEC).toBe(4);
+  });
+
+  it('Daily 108 defs carry generic anim/stages data (no id special-casing)', () => {
+    for (const d of DAILY_108) expect(d.anim, d.id).toBeTruthy();
+    const surya = DAILY_108.find((d) => d.id === 'surya-namaskar')!;
+    expect(surya.stages).toHaveLength(12);
+    for (const s of surya.stages!) {
+      expect(s.name).toBeTruthy();
+      expect(s.anim).toMatch(/^anim-surya-\d+\.webp$/);
+    }
+    expect(surya.stages![0].anim).toBe('anim-surya-1.webp');
+    const squats = DAILY_108.find((d) => d.id === 'squats')!;
+    expect(squats.anim).toBe('anim-squat.webp');
+    expect(squats.stages).toBeFalsy();
   });
 });
 

@@ -67,10 +67,26 @@ import FireBold from '~icons/solar/fire-bold';
     { label: 'Hips', keys: ['hipCm'] as FitMetricKey[] },
     { label: 'Arm', keys: ['armCm', 'armRCm'] as FitMetricKey[] },
     { label: 'Thigh', keys: ['thighCm', 'thighRCm'] as FitMetricKey[] },
-    ...perfMetrics.map((m) => ({ label: m.label, keys: [m.key] })),
-    { label: 'Review', keys: [] as FitMetricKey[] }
   ];
-  const totalSteps = stages.length;
+  // Flow steps: 7 measure stages, then per performance test the test
+  // step + a recovery step (rest back down to resting HR), then
+  // Review. Resting HR is the first performance stage.
+  type FlowStep =
+    | { kind: 'measure' }
+    | { kind: 'perf'; metric: FitMetric }
+    | { kind: 'recover'; metric: FitMetric }
+    | { kind: 'review' };
+  const needsRecovery = (m: FitMetric) => m.key !== 'restingHr';
+  const flow: FlowStep[] = [
+    ...Array.from({ length: 7 }, () => ({ kind: 'measure' as const })),
+    ...perfMetrics.flatMap((m): FlowStep[] =>
+      needsRecovery(m)
+        ? [{ kind: 'perf', metric: m }, { kind: 'recover', metric: m }]
+        : [{ kind: 'perf', metric: m }]
+    ),
+    { kind: 'review' }
+  ];
+  const totalSteps = flow.length;
   /** Per-site measurement chibi art (measure-<base>-<site>.webp). */
   const MEASURE_SITES: Partial<Record<FitMetricKey, string>> = {
     weightKg: 'scale', neckCm: 'neck', chestCm: 'chest', waistCm: 'waist', hipCm: 'hips',
@@ -90,38 +106,60 @@ import FireBold from '~icons/solar/fire-bold';
     return id ? exerciseTile(id).staticSrc : (sexBase === 'lin' ? assetUrl('lin.webp') : assetUrl('shao.webp'));
   }
   function stageFilled(i: number): boolean {
-    if (i === stages.length - 1) return FIT_METRICS.some((m) => draftStr(m.key) !== '');
-    return stages[i].keys.some((k) => draftStr(k) !== '');
+    const f = flow[i];
+    if (!f) return false;
+    if (f.kind === 'review') return FIT_METRICS.some((m) => draftStr(m.key) !== '');
+    if (f.kind === 'measure') return stages[i].keys.some((k) => draftStr(k) !== '');
+    if (f.kind === 'perf') return draftStr(f.metric.key) !== '';
+    return draftPostHr[f.metric.key] != null && String(draftPostHr[f.metric.key]).trim() !== '';
   }
-  const filledStages = $derived(stages.filter((_, i) => stageFilled(i)).length);
+  const filledStages = $derived(flow.filter((_, i) => stageFilled(i)).length);
   const baseline = $derived(baselineCheckIn(checkIns));
   let step = $state(0); // 0..stages-1; -1 = post-save overview
+  const flowStep = $derived(flow[step]);
+  const restingBpm = $derived(draftStr('restingHr') ? fromDisplay(FIT_METRIC_BY_KEY.get('restingHr')!, draftStr('restingHr')) : undefined);
   const stageHeadline = $derived(
-    step === 0
-      ? 'Step on the scale'
-      : step < 7
-        ? stages[step].label
-        : step - 7 < perfMetrics.length
-          ? perfMetrics[step - 7].label
-          : 'Review'
+    !flowStep
+      ? 'Review'
+      : flowStep.kind === 'measure'
+        ? step === 0 ? 'Step on the scale' : stages[step].label
+        : flowStep.kind === 'perf'
+          ? flowStep.metric.label
+          : flowStep.kind === 'recover'
+            ? `Rest after ${flowStep.metric.label}`
+            : 'Review'
   );
   const stageCue = $derived(
-    step === 0
-      ? 'Weight and body comp in one reading — bare feet, dry soles.'
-      : step < 7
-        ? metricInstructions(FIT_METRIC_BY_KEY.get(stages[step].keys[0])!, sex)
-        : step - 7 < perfMetrics.length
-          ? metricInstructions(perfMetrics[step - 7], sex)
-          : 'Blank = skipped, no judgment.'
+    !flowStep
+      ? 'Blank = skipped, no judgment.'
+      : flowStep.kind === 'measure'
+        ? step === 0
+          ? 'Weight and body comp in one reading — bare feet, dry soles.'
+          : metricInstructions(FIT_METRIC_BY_KEY.get(stages[step].keys[0])!, sex)
+        : flowStep.kind === 'perf'
+          ? metricInstructions(flowStep.metric, sex)
+          : flowStep.kind === 'recover'
+            ? restingBpm
+              ? `Rest until your heart rate is back near your resting ${restingBpm} bpm, then enter it below.`
+              : 'Rest a moment until your breathing settles, then enter your heart rate.'
+            : 'Blank = skipped, no judgment.'
   );
   const stageKind = $derived(
-    step === 0 ? 'scale' : step < 7 ? 'tape' : step - 7 < perfMetrics.length ? (perfMetrics[step - 7].optional ? 'optional' : 'test') : 'review'
+    !flowStep ? 'review'
+    : flowStep.kind === 'measure' ? (step === 0 ? 'scale' : 'tape')
+    : flowStep.kind === 'perf' ? (flowStep.metric.optional ? 'optional' : 'test')
+    : flowStep.kind === 'recover' ? 'rest'
+    : 'review'
   );
   // Hierarchical stages: Measure is one stage with 7 steps (Scale → tape
   // sites, cycled like Surya's stages); each perf test is its own stage.
   const groups = $derived([
     { label: 'Measure', start: 0, size: 7 },
-    ...perfMetrics.map((m, i) => ({ label: m.label, start: 7 + i, size: 1 })),
+    ...perfMetrics.map((m) => ({
+      label: m.label,
+      start: flow.findIndex((f) => f.kind === 'perf' && f.metric.key === m.key),
+      size: needsRecovery(m) ? 2 : 1
+    })),
     { label: 'Review', start: totalSteps - 1, size: 1 }
   ]);
   const activeGroup = $derived(groups.findIndex((g) => step >= g.start && step < g.start + g.size));
@@ -145,6 +183,10 @@ import FireBold from '~icons/solar/fire-bold';
   let draftVariants = $state<Partial<Record<FitMetricKey, string>>>({});
   let draftNotes = $state('');
   let draftTimings = $state<Partial<Record<FitMetricKey, FitTiming>>>({});
+  let draftLevels = $state<Partial<Record<FitMetricKey, number>>>({});
+  let draftPostHr = $state<Partial<Record<FitMetricKey, string>>>({});
+  let draftMileSpeed = $state('');
+  let draftMileIndoor = $state(true);
   let lastSavedAt = $state<number | null>(null);
   let storeProtected = $state(false);
   let draftIsBaseline = false;
@@ -162,13 +204,66 @@ import FireBold from '~icons/solar/fire-bold';
   let timerHandle: ReturnType<typeof setInterval> | null = null;
   let counter = $state(0);
   let timerKey: FitMetricKey | null = null;
-  let timerMode: 'up' | 'down' | null = null;
+  let timerMode = $state<'up' | 'down' | 'prep' | null>(null);
   let timerStartedAt = 0;
+  let prepSec = $state(0);
+  let audioOn = $state(true);
+  let pendingStart: (() => void) | null = null;
+  let audioCtx: AudioContext | null = null;
 
   function stopTimer() {
     if (timerHandle) clearInterval(timerHandle);
     timerHandle = null;
     timerRunning = false;
+    prepSec = 0;
+    pendingStart = null;
+  }
+  function beep(freq: number, dur = 0.08) {
+    if (!audioOn) return;
+    try {
+      const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!Ctx) return;
+      audioCtx ??= new Ctx();
+      if (audioCtx.state === 'suspended') void audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.frequency.value = freq;
+      osc.type = 'sine';
+      gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+      osc.connect(gain).connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + dur);
+    } catch { /* audio unavailable — the visual countdown still runs */ }
+  }
+  const PREP_SEC = 10;
+  function beginTimed(key: FitMetricKey | undefined, start: () => void) {
+    stopTimer();
+    timerKey = key ?? null;
+    timerMode = 'prep';
+    timerStartedAt = 0;
+    prepSec = PREP_SEC;
+    timerRunning = true;
+    pendingStart = start;
+    beep(660, 0.06);
+    timerHandle = setInterval(() => {
+      prepSec -= 1;
+      if (prepSec <= 0) {
+        const s = pendingStart;
+        pendingStart = null;
+        prepSec = 0;
+        beep(1320, 0.25);
+        s?.();
+      } else if (prepSec <= 3) {
+        beep(880, 0.08);
+      }
+    }, 1000);
+  }
+  function cancelPrep() {
+    stopTimer();
+    timerKey = null;
+    timerMode = null;
+    timerStartedAt = 0;
   }
   onDestroy(stopTimer);
 
@@ -176,33 +271,33 @@ import FireBold from '~icons/solar/fire-bold';
     if (key && timerStartedAt) draftTimings[key] = { startedAt: timerStartedAt, stoppedAt: Date.now() };
   }
   function startCountdown(sec: number, key?: FitMetricKey) {
-    stopTimer();
-    timerSec = sec;
-    timerRunning = true;
-    timerKey = key ?? null;
-    timerMode = 'down';
-    timerStartedAt = Date.now();
-    timerHandle = setInterval(() => {
-      timerSec = Math.max(0, timerSec - 1);
-      if (timerSec === 0) {
-        recordTiming(timerKey);
-        timerKey = null;
-        timerStartedAt = 0;
-        stopTimer();
-        void persistDraft();
-      }
-    }, 1000);
+    beginTimed(key, () => {
+      timerSec = sec;
+      timerMode = 'down';
+      timerStartedAt = Date.now();
+      timerHandle = setInterval(() => {
+        timerSec = Math.max(0, timerSec - 1);
+        if (timerSec === 0) {
+          beep(1320, 0.25);
+          recordTiming(timerKey);
+          timerKey = null;
+          timerStartedAt = 0;
+          stopTimer();
+          void persistDraft();
+        }
+      }, 1000);
+    });
   }
   function startCountUp(key?: FitMetricKey) {
-    stopTimer();
-    timerSec = 0;
-    timerRunning = true;
-    timerKey = key ?? null;
-    timerMode = 'up';
-    timerStartedAt = Date.now();
-    timerHandle = setInterval(() => (timerSec += 1), 1000);
+    beginTimed(key, () => {
+      timerSec = 0;
+      timerMode = 'up';
+      timerStartedAt = Date.now();
+      timerHandle = setInterval(() => (timerSec += 1), 1000);
+    });
   }
   function finishTimer() {
+    if (timerMode === 'prep') { cancelPrep(); return; }
     if (timerKey && timerMode === 'up') draft[timerKey] = String(timerSec);
     recordTiming(timerKey);
     timerKey = null;
@@ -210,6 +305,7 @@ import FireBold from '~icons/solar/fire-bold';
     timerStartedAt = 0;
   }
   function stopCountUpInto(key: FitMetricKey) {
+    if (timerMode === 'prep') { cancelPrep(); return; }
     draft[key] = String(timerSec);
     if (timerKey === key) recordTiming(key);
     timerKey = null;
@@ -220,6 +316,7 @@ import FireBold from '~icons/solar/fire-bold';
     void persistDraft();
   }
   function stopAmrap(key: FitMetricKey) {
+    if (timerMode === 'prep') { cancelPrep(); return; }
     if (timerKey === key) recordTiming(key);
     timerKey = null;
     timerMode = null;
@@ -280,7 +377,25 @@ import FireBold from '~icons/solar/fire-bold';
     draftDay = edit?.day ?? today;
     draft = {};
     draftTimings = { ...((edit ?? todays)?.timings ?? {}) };
-    draftVariants = { ...(edit?.variants ?? {}) };
+    draftLevels = { ...((edit ?? todays)?.levels ?? {}) };
+    draftPostHr = {};
+    for (const [k, v] of Object.entries((edit ?? todays)?.postHr ?? {})) {
+      if (v != null) draftPostHr[k as FitMetricKey] = String(v);
+    }
+    const mileVar = (edit ?? todays)?.variants?.mileSec ?? '';
+    draftMileIndoor = !/outdoor/i.test(mileVar);
+    draftMileSpeed = mileVar.match(/([\d.]+)\s*mph/i)?.[1] ?? '';
+    draftVariants = { ...((edit ?? todays)?.variants ?? {}) };
+    // Legacy records: derive the level from the recorded variant name.
+    const srcRec = edit ?? todays;
+    if (srcRec) {
+      for (const m of FIT_METRICS) {
+        if (m.levels && draftLevels[m.key] == null) {
+          const vi = m.levels.indexOf(srcRec.variants?.[m.key] ?? '');
+          if (vi >= 0) draftLevels[m.key] = vi;
+        }
+      }
+    }
     draftNotes = edit?.notes ?? todays?.notes ?? '';
     const source = edit ?? todays ?? latest;
     if (source) {
@@ -326,6 +441,36 @@ import FireBold from '~icons/solar/fire-bold';
     return v == null ? '' : String(v).trim();
   }
 
+  function selectLevel(metric: FitMetric, lv: number) {
+    draftLevels[metric.key] = lv;
+    if (metric.levels) draftVariants[metric.key] = metric.levels[lv];
+    void persistDraft();
+  }
+  function stepLevel(metric: FitMetric, delta: number) {
+    const cur = draftLevels[metric.key] ?? 0;
+    const next = Math.min(Math.max(cur + delta, 0), (metric.levels?.length ?? 1) - 1);
+    selectLevel(metric, next);
+  }
+  function composeMileVariant() {
+    const parts: string[] = [draftMileIndoor ? 'indoor' : 'outdoor'];
+    const sp = parseFloat(draftMileSpeed);
+    if (Number.isFinite(sp)) parts.push(`${sp} mph`);
+    draftVariants.mileSec = parts.join(' · ');
+  }
+  function setMileVariant(indoor: boolean) {
+    draftMileIndoor = indoor;
+    composeMileVariant();
+    void persistDraft();
+  }
+  function postHrState(key: FitMetricKey): string {
+    const raw = draftPostHr[key] != null ? String(draftPostHr[key]).trim() : '';
+    if (!raw) return '';
+    const v = parseFloat(raw);
+    if (!Number.isFinite(v)) return '';
+    if (restingBpm && v <= restingBpm + 5) return 'Near resting — ready for the next test.';
+    return restingBpm ? 'Still elevated — rest a bit more if you can (continue anytime).' : 'Entered — continue when ready.';
+  }
+
   function buildRecord(existing?: FitCheckIn): FitCheckIn | null {
     if (sameArm && draftStr('armCm')) draft.armRCm = draftStr('armCm');
     if (sameThigh && draftStr('thighCm')) draft.thighRCm = draftStr('thighCm');
@@ -348,7 +493,13 @@ import FireBold from '~icons/solar/fire-bold';
       .filter(([, t]) => t)
       .map(([k, t]) => [k, { startedAt: t.startedAt, stoppedAt: t.stoppedAt }]);
     const hasTimings = timingEntries.length > 0;
-    if (Object.keys(values).length === 0 && !hasTimings) return null;
+    const levels = Object.fromEntries(Object.entries(draftLevels).filter(([, v]) => v != null)) as FitCheckIn['levels'];
+    const hasLevels = !!levels && Object.keys(levels).length > 0;
+    const postHr = Object.fromEntries(
+      Object.entries(draftPostHr).map(([k, v]) => [k, parseFloat(v ?? '')]).filter(([, v]) => Number.isFinite(v))
+    ) as FitCheckIn['postHr'];
+    const hasPostHr = !!postHr && Object.keys(postHr).length > 0;
+    if (Object.keys(values).length === 0 && !hasTimings && !hasLevels && !hasPostHr) return null;
     if (!draftCreatedAt) draftCreatedAt = Date.now();
     return {
       id: existing?.id ?? editingId ?? newId(),
@@ -358,6 +509,8 @@ import FireBold from '~icons/solar/fire-bold';
       day: draftDay,
       values,
       ...(hasTimings ? { timings: Object.fromEntries(timingEntries) as FitCheckIn['timings'] } : {}),
+      ...(hasLevels ? { levels } : {}),
+      ...(hasPostHr ? { postHr } : {}),
       variants: Object.keys(variants).length ? variants : undefined,
       notes: draftNotes.trim() || undefined,
       ...((existing?.baseline ?? draftIsBaseline) ? { baseline: true } : {})
@@ -521,8 +674,8 @@ import FireBold from '~icons/solar/fire-bold';
 {:else}
   {#snippet fitRail()}
     {#each groups as g, gi (g.label)}
-      <button class="fit-stage-tab {activeGroup === gi ? 'on' : ''} {(g.size > 1 ? measureFilled === g.size : stageFilled(g.start)) ? 'done' : ''}" onclick={() => goToGroup(gi)} aria-current={activeGroup === gi ? 'true' : undefined} aria-label="Stage {gi + 1}: {g.label}{(g.size > 1 ? measureFilled === g.size : stageFilled(g.start)) ? ', filled' : ''}">
-        <span class="scr-num">{#if g.size > 1 ? measureFilled === g.size : stageFilled(g.start)}<CheckBold class="app-icon" width="14" height="14" aria-hidden="true" />{:else}{gi + 1}{/if}</span><span>{g.label}{g.size > 1 ? ` · ${measureFilled}/7` : ''}</span>
+      <button class="fit-stage-tab {activeGroup === gi ? 'on' : ''} {(gi === 0 ? measureFilled === g.size : stageFilled(g.start)) ? 'done' : ''}" onclick={() => goToGroup(gi)} aria-current={activeGroup === gi ? 'true' : undefined} aria-label="Stage {gi + 1}: {g.label}{(gi === 0 ? measureFilled === g.size : stageFilled(g.start)) ? ', filled' : ''}">
+        <span class="scr-num">{#if gi === 0 ? measureFilled === g.size : stageFilled(g.start)}<CheckBold class="app-icon" width="14" height="14" aria-hidden="true" />{:else}{gi + 1}{/if}</span><span>{g.label}{gi === 0 ? ` · ${measureFilled}/7` : ''}</span>
       </button>
     {/each}
   {/snippet}
@@ -545,8 +698,8 @@ import FireBold from '~icons/solar/fire-bold';
         <span class="sub">{step + 1} of 7 · Measure</span>
         <button class="btn2" disabled={step >= 6} onclick={() => goStep(step + 1)} aria-label="Next measure step">Next <AltArrowRightBold class="app-icon" width="18" height="18" aria-hidden="true" /></button>
       </div>
-    {:else if step - 7 < perfMetrics.length}
-      {const metric = $derived(perfMetrics[step - 7])}
+    {:else if flowStep && flowStep.kind === 'perf'}
+      {const metric = $derived(flowStep.metric)}
       <div class="surya-pose-head">
         {#if headerNum}<div class="surya-pose-num" aria-hidden="true">{headerNum.n}<span>/{headerNum.total}</span></div>{/if}
         <div class="surya-pose-titles">
@@ -558,6 +711,19 @@ import FireBold from '~icons/solar/fire-bold';
       </div>
       <div class="activity-media fit-media-grow">
         <img class="mascot mascot-anim-img" src={perfArt(metric.key)} width="480" height="480" loading="lazy" decoding="async" alt="" aria-hidden="true" />
+      </div>
+    {:else if flowStep && flowStep.kind === 'recover'}
+      {const metric = $derived(flowStep.metric)}
+      <div class="surya-pose-head">
+        <div class="surya-pose-titles">
+          <h3 class="surya-sanskrit">Rest after {metric.label}</h3>
+          <div class="surya-english">Recovery</div>
+          <p class="surya-pose-cue">{stageCue}</p>
+        </div>
+        <span class="surya-breath">rest</span>
+      </div>
+      <div class="activity-media fit-media-grow">
+        <img class="mascot mascot-anim-img" src={assetUrl(sexBase === 'lin' ? 'lin-cheer.webp' : 'shao-cheer.webp')} width="480" height="480" loading="lazy" decoding="async" alt="" aria-hidden="true" />
       </div>
     {:else}
       <div class="surya-pose-head">
@@ -598,7 +764,7 @@ import FireBold from '~icons/solar/fire-bold';
         {#each stages[step].keys.slice(1) as key (key)}
           {const metric = FIT_METRIC_BY_KEY.get(key)!}
           <label class="fit-field">{metric.label} ({displayUnit(metric)})
-            <input type="number" inputmode="decimal" step={metric.step} bind:value={draft[metric.key]} placeholder="—" />
+            <input type="number" inputmode="decimal" step={metric.step} bind:value={draft[metric.key]} onchange={() => void persistDraft()} placeholder="—" />
           </label>
         {/each}
       {:else if stages[step].label === 'Arm' || stages[step].label === 'Thigh'}
@@ -623,22 +789,24 @@ import FireBold from '~icons/solar/fire-bold';
           <button class={tapeUnit === 'cm' ? 'on' : ''} onclick={() => (tapeUnit = 'cm')}>cm</button>
         </div>
         <label class="fit-field">{metric.label} ({displayUnit(metric)})
-          <input type="number" inputmode="decimal" step={metric.step} bind:value={draft[metric.key]} placeholder="—" />
+          <input type="number" inputmode="decimal" step={metric.step} bind:value={draft[metric.key]} onchange={() => void persistDraft()} placeholder="—" />
         </label>
       {/if}
-    {:else if step - 7 < perfMetrics.length}
-      {const metric = $derived(perfMetrics[step - 7])}
+    {:else if flowStep && flowStep.kind === 'perf'}
+      {const metric = $derived(flowStep.metric)}
       {#if metric.timerSec && metric.timerSec > 0}
-        <div class="fit-timer" aria-live="polite">{timerRunning || timerSec ? timerSec : metric.timerSec}s</div>
+        <div class="fit-timer" aria-live="polite">{timerMode === 'prep' ? `Ready… ${prepSec}s` : `${timerRunning || timerSec ? timerSec : metric.timerSec}s`}</div>
         <div class="row" style="flex-wrap:wrap">
           <button class="btn" onclick={() => startCountdown(metric.timerSec ?? 60, metric.key)} disabled={timerRunning}><PlayBold class="app-icon" width="1em" height="1em" aria-hidden="true" /> Start AMRAP · {metric.timerSec}s</button>
           <button class="btn2" onclick={() => stopAmrap(metric.key)} disabled={!timerRunning}>Stop</button>
+          <button class="btn2" onclick={() => (audioOn = !audioOn)} aria-label="Toggle countdown sound">{audioOn ? 'Sound on' : 'Muted'}</button>
         </div>
       {:else if metric.timerSec === 0}
-        <div class="fit-timer" aria-live="polite">{timerSec}s</div>
+        <div class="fit-timer" aria-live="polite">{timerMode === 'prep' ? `Ready… ${prepSec}s` : `${timerSec}s`}</div>
         <div class="row" style="flex-wrap:wrap">
           <button class="btn" onclick={() => startCountUp(metric.key)} disabled={timerRunning}><PlayBold class="app-icon" width="1em" height="1em" aria-hidden="true" /> Start timer</button>
           <button class="btn2" onclick={() => stopCountUpInto(metric.key)} disabled={!timerRunning}>Stop &amp; record</button>
+          <button class="btn2" onclick={() => (audioOn = !audioOn)} aria-label="Toggle countdown sound">{audioOn ? 'Sound on' : 'Muted'}</button>
         </div>
       {/if}
       {#if metric.target}
@@ -658,16 +826,44 @@ import FireBold from '~icons/solar/fire-bold';
         {#if draftStr('mileSec') && fromDisplay(metric, draftStr('mileSec'))}
           <div class="sub">≈ {(3600 / fromDisplay(metric, draftStr('mileSec'))!).toFixed(1)} mph over 1 mile</div>
         {/if}
+        <div class="seg" role="group" aria-label="Walk location">
+          <button class={draftMileIndoor ? 'on' : ''} onclick={() => setMileVariant(true)}>Indoor</button>
+          <button class={!draftMileIndoor ? 'on' : ''} onclick={() => setMileVariant(false)}>Outdoor</button>
+        </div>
+        <label class="fit-field">Speed (mph)
+          <input type="number" inputmode="decimal" step="0.1" bind:value={draftMileSpeed} onchange={() => { composeMileVariant(); void persistDraft(); }} placeholder="4" />
+        </label>
       {:else}
         <label class="fit-field">{metric.label} ({metric.unit})
           <input type="number" inputmode="decimal" step={metric.step} bind:value={draft[metric.key]} onchange={() => void persistDraft()} placeholder="Skip = leave blank" />
         </label>
       {/if}
-      {#if metric.variantHint}
+      {#if metric.levels}
+        <div class="fit-level">
+          <div class="sub">Level {draftLevels[metric.key] ?? '—'}{draftLevels[metric.key] != null ? ` · ${metric.levels[draftLevels[metric.key]!]}` : ' · select the level you performed'}</div>
+          <div class="row" style="flex-wrap:wrap;align-items:center">
+            <button class="btn2" disabled={(draftLevels[metric.key] ?? 0) <= 0} onclick={() => stepLevel(metric, -1)} aria-label="Previous level">←</button>
+            <button class="btn2" disabled={(draftLevels[metric.key] ?? 0) >= metric.levels.length - 1} onclick={() => stepLevel(metric, 1)} aria-label="Next level">→</button>
+            <span class="sub">Level 0 = entry · {metric.levels.length - 1} = top</span>
+          </div>
+          <div class="row" style="flex-wrap:wrap">
+            {#each metric.levels as lv, li (lv)}
+              <button class="btn2 level-dot {(draftLevels[metric.key] ?? -1) === li ? 'on' : ''}" onclick={() => selectLevel(metric, li)} aria-label={`Level ${li}: ${lv}`}>{li}</button>
+            {/each}
+          </div>
+        </div>
+      {:else if metric.variantHint && metric.key !== 'mileSec'}
         <label class="fit-field">Variant
-          <input type="text" bind:value={draftVariants[metric.key]} placeholder={metric.variantHint} />
+          <input type="text" bind:value={draftVariants[metric.key]} onchange={() => void persistDraft()} placeholder={metric.variantHint} />
         </label>
       {/if}
+    {:else if flowStep && flowStep.kind === 'recover'}
+      {const metric = $derived(flowStep.metric)}
+      <div class="sub">Rest until your heart rate is back near resting{restingBpm ? ` (${restingBpm} bpm)` : ''} — then enter it.</div>
+      <label class="fit-field">Heart rate now (bpm)
+        <input type="number" inputmode="numeric" bind:value={draftPostHr[metric.key]} onchange={() => void persistDraft()} placeholder="—" />
+      </label>
+      {#if postHrState(metric.key)}<div class="sub" role="status">{postHrState(metric.key)}</div>{/if}
     {:else}
       <div class="sub">
         {#if !baseline}
@@ -684,8 +880,8 @@ import FireBold from '~icons/solar/fire-bold';
     preview={fitPreview}
     side={fitSide}
     eyebrow={baseline ? 'Weekly Fit Test' : 'Baseline Fit Test'}
-    progressLabel={`${filledStages} of ${stages.length} steps filled`}
-    progressPct={(filledStages / stages.length) * 100}
+    progressLabel={`${filledStages} of ${totalSteps} steps filled`}
+    progressPct={(filledStages / totalSteps) * 100}
     primaryLabel={step < totalSteps - 1 ? 'Next' : 'Save check-in'}
     onPrimary={step < totalSteps - 1 ? () => goStep(step + 1) : save}
     hint={step === totalSteps - 1 ? 'Blank = skipped, no judgment.' : undefined}

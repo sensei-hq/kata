@@ -175,3 +175,24 @@ describe('effectiveLevel', () => {
     expect(effectiveLevel('intermediate', undefined)).toBe('intermediate');
   });
 });
+
+describe('fit flow order and levels (DR-37)', () => {
+  const perf = FIT_METRICS.filter((m) => m.category === 'performance');
+  it('resting heart rate is the first performance stage', () => {
+    expect(perf[0].key).toBe('restingHr');
+  });
+  it('exercise metrics carry 0-based level ladders; measures do not', () => {
+    for (const key of ['pushUps', 'squats', 'plankSec', 'deadHangSec', 'crunches', 'burpees', 'sitReachCm'] as const) {
+      const m = FIT_METRIC_BY_KEY.get(key)!;
+      expect(m.levels && m.levels.length >= 4, key).toBeTruthy();
+    }
+    expect(FIT_METRIC_BY_KEY.get('restingHr')!.levels).toBeUndefined();
+    expect(FIT_METRIC_BY_KEY.get('mileSec')!.levels).toBeUndefined();
+  });
+  it('push-up ladder runs incline to one-arm', () => {
+    const lv = FIT_METRIC_BY_KEY.get('pushUps')!.levels!;
+    expect(lv[0]).toBe('Incline');
+    expect(lv[lv.length - 1]).toBe('One-arm');
+    expect(lv.indexOf('Standard')).toBe(2);
+  });
+});

@@ -34,6 +34,9 @@ export interface FitMetric {
   target?: number;
   optional?: boolean;
   variantHint?: string;
+  /** 0-based progression ladder (DR-37): index = level, 0 = entry,
+   * last = top. Absent for plain measures (weight/tape/HR/mile). */
+  levels?: string[];
   step: string;
   min?: number;
   max?: number;
@@ -64,14 +67,14 @@ export const FIT_METRICS: FitMetric[] = [
   { key: 'thighCm', label: 'Thigh — left', unit: 'cm', category: 'tape', direction: 'neutral', step: '0.5', instructions: 'Mid-thigh, standing with weight even on both feet.', variantHint: 'e.g. standing, morning' },
   { key: 'thighRCm', label: 'Thigh — right', unit: 'cm', category: 'tape', direction: 'neutral', step: '0.5', instructions: 'Mid-thigh, standing with weight even on both feet. Same as left unless you untick “Same as left”.' },
   // Performance
-  { key: 'pushUps', label: 'Push-ups', unit: 'reps', category: 'performance', direction: 'higher', step: '1', timerSec: 60, counter: true, target: 20, instructions: 'Max good-form reps in 1 minute. Chest to a fist-height from the floor, full lockout. Rest in plank if needed — clock keeps running.', variantHint: 'e.g. standard / incline / knee' },
-  { key: 'squats', label: 'Squats', unit: 'reps', category: 'performance', direction: 'higher', step: '1', timerSec: 60, counter: true, target: 30, instructions: 'Max bodyweight squats in 1 minute. Hips below knees, stand fully tall each rep.' },
-  { key: 'plankSec', label: 'Plank hold', unit: 'sec', category: 'performance', direction: 'higher', step: '1', timerSec: 0, instructions: 'Forearm plank, straight line head to heels. Timer runs until form breaks (hips sag/pike) — stop it there.' },
-  { key: 'deadHangSec', label: 'Dead hang', unit: 'sec', category: 'performance', direction: 'higher', step: '1', timerSec: 0, instructions: 'Hang from a bar, straight arms, feet off the floor. Stop when grip gives out. Skip if no bar.', variantHint: 'e.g. overhand / neutral grip' },
-  { key: 'crunches', label: 'Crunches', unit: 'reps', category: 'performance', direction: 'higher', step: '1', timerSec: 60, counter: true, target: 25, instructions: 'Max crunches in 1 minute. Shoulder blades clear the floor each rep, hands across chest.' },
-  { key: 'burpees', label: 'Burpees', unit: 'reps', category: 'performance', direction: 'higher', step: '1', timerSec: 60, counter: true, target: 12, optional: true, instructions: 'Optional finisher: max burpees in 1 minute. Chest to floor, jump (or step) up. Skip freely.', variantHint: 'e.g. full / step-back' },
-  { key: 'sitReachCm', label: 'Sit & reach', unit: 'cm', category: 'performance', direction: 'higher', step: '0.5', instructions: 'Sit, legs straight, reach toward/past your toes. Record cm short of toes as negative, past toes as positive. Best of 2, no bouncing.' },
-  { key: 'restingHr', label: 'Resting heart rate', unit: 'bpm', category: 'performance', direction: 'lower', step: '1', min: 30, max: 130, instructions: 'Before getting up, or seated after 5 quiet minutes. From watch/scale or count pulse 30s × 2.' },
+  { key: 'restingHr', label: 'Resting heart rate', unit: 'bpm', category: 'performance', direction: 'lower', step: '1', min: 30, max: 130, instructions: 'First, before any exercise: seated and rested 5 quiet minutes (or before getting up). From watch/scale or count pulse 30s × 2. Later tests ask you to rest back down to this number.' },
+  { key: 'pushUps', label: 'Push-ups', unit: 'reps', category: 'performance', direction: 'higher', step: '1', timerSec: 60, counter: true, target: 20, instructions: 'Max good-form reps in 1 minute at your selected level. Chest to a fist-height from the floor, full lockout. Rest in plank if needed — clock keeps running.', levels: ['Incline', 'Knee', 'Standard', 'Decline', 'Pike', 'Handstand (wall)', 'One-arm'] },
+  { key: 'squats', label: 'Squats', unit: 'reps', category: 'performance', direction: 'higher', step: '1', timerSec: 60, counter: true, target: 30, instructions: 'Max bodyweight squats in 1 minute. Hips below knees, stand fully tall each rep.', levels: ['Assisted (chair)', 'Bodyweight', 'Goblet', 'Split squat', 'Bulgarian split', 'Pistol assisted', 'Pistol'] },
+  { key: 'plankSec', label: 'Plank hold', unit: 'sec', category: 'performance', direction: 'higher', step: '1', timerSec: 0, instructions: 'Forearm plank, straight line head to heels. Timer runs until form breaks (hips sag/pike) — stop it there.', levels: ['Knee plank', 'Full plank', 'Long-lever plank', 'Plank shoulder taps', 'Single-arm plank'] },
+  { key: 'deadHangSec', label: 'Dead hang', unit: 'sec', category: 'performance', direction: 'higher', step: '1', timerSec: 0, instructions: 'Hang from a bar, straight arms, feet off the floor. Stop when grip gives out. Skip if no bar.', variantHint: 'e.g. overhand / neutral grip', levels: ['Dead hang', 'Scapular pull', 'Active hang', 'Chin-up hold', 'One-arm hang'] },
+  { key: 'crunches', label: 'Crunches', unit: 'reps', category: 'performance', direction: 'higher', step: '1', timerSec: 60, counter: true, target: 25, instructions: 'Max crunches in 1 minute. Shoulder blades clear the floor each rep, hands across chest.', levels: ['Dead bug', 'Crunches', 'V-ups', 'Hanging knee raises', 'Hanging leg raises'] },
+  { key: 'burpees', label: 'Burpees', unit: 'reps', category: 'performance', direction: 'higher', step: '1', timerSec: 60, counter: true, target: 12, optional: true, instructions: 'Optional finisher: max burpees in 1 minute. Chest to floor, jump (or step) up. Skip freely.', variantHint: 'e.g. full / step-back', levels: ['Walkout', 'Step-back burpee', 'Jump-back burpee', 'Full burpee', 'Hand-release burpee', 'Tuck-jump burpee'] },
+  { key: 'sitReachCm', label: 'Sit & reach', unit: 'cm', category: 'performance', direction: 'higher', step: '0.5', instructions: 'Sit, legs straight, reach toward/past your toes. Record cm short of toes as negative, past toes as positive. Best of 2, no bouncing.', levels: ['To shins', 'To ankles', 'Touch toes', 'Past toes'] },
   { key: 'mileSec', label: '1-mile walk/run', unit: 'sec', category: 'performance', direction: 'lower', step: '1', timerSec: 0, optional: true, instructions: 'Optional: time for 1 mile, walk or run — same route/mode weekly. Use the timer or enter mm:ss (e.g. 17:00).', variantHint: 'indoor / outdoor · treadmill speed mph · walk / jog / run' }
 ];
 
@@ -91,6 +94,10 @@ export interface FitCheckIn {
   values: Partial<Record<FitMetricKey, number>>;
   /** Start/stop wall-clock times for timed tests (holds + AMRAP). */
   timings?: Partial<Record<FitMetricKey, FitTiming>>;
+  /** Selected progression level per exercise metric (DR-37, 0-based). */
+  levels?: Partial<Record<FitMetricKey, number>>;
+  /** Heart rate after each exercise (bpm), taken during recovery. */
+  postHr?: Partial<Record<FitMetricKey, number>>;
   /** Variant notes per metric (push-up type, which arm, …). */
   variants?: Partial<Record<FitMetricKey, string>>;
   notes?: string;

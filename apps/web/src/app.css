@@ -184,6 +184,7 @@ h3 { font-family: var(--f-display); font-weight: 400; font-size: 26px; line-heig
 .btn-wide { width: 100%; padding: 15px; }
 .btn-danger { color: var(--danger); }
 .btn2.danger { color: var(--danger); border-color: rgb(var(--c-danger) / 0.5); }
+.level-dot.on { background: var(--acc); color: #fff; border-color: var(--acc); }
 .back { background: none; border: 0; color: var(--acc-2); font-weight: 700; padding: 0 0 12px; font-size: 15px; }
 
 .bar { height: 7px; border-radius: 99px; background: var(--surface-muted); overflow: hidden; margin: 10px 0 6px; }

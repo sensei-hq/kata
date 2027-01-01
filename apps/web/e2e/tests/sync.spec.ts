@@ -206,13 +206,13 @@ async function completeFitTestSave(page: import('@playwright/test').Page) {
   await page.goto('/fit-test');
   await expect(page.getByRole('heading', { name: 'Scale' }).first()).toBeVisible();
   await page.locator('input[type="number"]').first().fill('80');
-  for (let i = 0; i < 25; i++) {
+  for (let i = 0; i < 40; i++) {
     const save = page.getByRole('button', { name: 'Save check-in' });
     if ((await save.count()) > 0) {
       await save.dispatchEvent('click');
       return;
     }
-    await page.getByRole('button', { name: 'Next' }).first().dispatchEvent('click');
+    await page.getByRole('button', { name: /^(Next|Done \/ skip ›)$/ }).first().dispatchEvent('click');
     await page.waitForTimeout(150);
   }
   throw new Error('Save check-in never appeared');

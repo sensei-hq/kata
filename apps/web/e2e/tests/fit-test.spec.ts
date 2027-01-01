@@ -19,7 +19,7 @@ test('baseline check-in saves and clears due state', async ({ page }) => {
     page.locator('.surya-sanskrit').first().textContent();
   let prev = await stageTitle();
   let saved = false;
-  for (let i = 0; i < 20 && !saved; i++) {
+  for (let i = 0; i < 40 && !saved; i++) {
     const save = page.getByRole('button', { name: 'Save check-in' });
     if ((await save.count()) > 0) {
       await save.dispatchEvent('click');
@@ -72,7 +72,8 @@ test('interrupted fit test persists up to plank, dead hang opens at zero, reload
 
   await advanceTo(page, 'Plank hold');
   await page.getByRole('button', { name: 'Start timer' }).click();
-  await page.waitForTimeout(1300);
+  await expect(page.locator('.fit-timer').first()).toContainText('Ready');
+  await page.waitForTimeout(11_500);
   await page.getByRole('button', { name: 'Stop & record' }).click();
   await expect(page.getByText(/Saved on this device/).first()).toBeVisible();
 
@@ -109,9 +110,62 @@ test('mile walk accepts mm:ss, shows mph, persists seconds', async ({ page }) =>
   await advanceTo(page, '1-mile walk/run');
   await page.getByPlaceholder('17:00').fill('17:00');
   await expect(page.getByText(/mph over 1 mile/)).toBeVisible();
+  await page.getByRole('button', { name: 'Outdoor' }).click();
+  await page.getByLabel(/Speed \(mph\)/).fill('4');
   await advanceTo(page, 'Review');
   await expect.poll(async () => {
     const rows = await readCheckIns(page);
     return rows.find((r) => r.values?.mileSec != null)?.values.mileSec ?? 0;
   }, { timeout: 5000 }).toBe(1020);
+  const mileRec = (await readCheckIns(page)).find((r) => r.values?.mileSec != null);
+  expect(mileRec.variants?.mileSec).toBe('outdoor · 4 mph');
+});
+
+test('resting HR first, level stepper, and recovery HR persist', async ({ page }) => {
+  await page.goto('/fit-test');
+  await expect(page.getByRole('heading', { name: 'Scale' }).first()).toBeVisible();
+
+  // Resting HR is the first performance stage, before Push-ups.
+  await advanceTo(page, 'Resting heart rate');
+  await page.getByRole('spinbutton', { name: /Resting heart rate/ }).fill('62');
+  await advanceTo(page, 'Push-ups');
+  await expect.poll(async () =>
+    (await readCheckIns(page)).find((r) => r.values?.restingHr != null)?.values.restingHr ?? 0,
+  { timeout: 5000 }).toBe(62);
+
+  // Level stepper: two steps from entry (0) lands on level 2.
+  await page.getByRole('button', { name: 'Next level' }).click();
+  await page.getByRole('button', { name: 'Next level' }).click();
+  await expect.poll(async () =>
+    (await readCheckIns(page)).find((r) => r.levels?.pushUps != null)?.levels.pushUps ?? -1,
+  { timeout: 5000 }).toBe(2);
+  const rec = (await readCheckIns(page)).find((r) => r.levels?.pushUps != null);
+  expect(rec.variants?.pushUps).toBe('Standard');
+
+  // Recovery after plank: enter HR above the resting target zone.
+  await advanceTo(page, 'Plank hold');
+  await page.getByRole('button', { name: 'Start timer' }).click();
+  await page.waitForTimeout(11_500);
+  await page.getByRole('button', { name: 'Stop & record' }).click();
+  await advanceTo(page, 'Rest after Plank hold');
+  await page.getByRole('spinbutton', { name: /Heart rate now/ }).fill('65');
+  await expect(page.getByText(/Near resting/)).toBeVisible();
+  await advanceTo(page, 'Dead hang');
+  await expect.poll(async () =>
+    (await readCheckIns(page)).find((r) => r.postHr?.plankSec != null)?.postHr.plankSec ?? 0,
+  { timeout: 5000 }).toBe(65);
+});
+
+test('ready countdown: cancel during ready records nothing', async ({ page }) => {
+  await page.goto('/fit-test');
+  await expect(page.getByRole('heading', { name: 'Scale' }).first()).toBeVisible();
+  await advanceTo(page, 'Plank hold');
+  await page.getByRole('button', { name: 'Start timer' }).click();
+  await expect(page.locator('.fit-timer').first()).toContainText('Ready');
+  await page.waitForTimeout(1200);
+  await page.getByRole('button', { name: 'Stop & record' }).click();
+  await advanceTo(page, 'Dead hang');
+  const rows = await readCheckIns(page);
+  expect(rows.every((r) => r.values?.plankSec == null)).toBe(true);
+  await expect(page.locator('.fit-timer').first()).toHaveText('0s');
 });

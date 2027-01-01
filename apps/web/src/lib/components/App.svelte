@@ -19,6 +19,8 @@
     DEFAULT_GAP_SEC, DEFAULT_STAGE_SEC, SET_REST_SEC, animSecFor, nextGapSec,
     repPosition, stagePosition
   } from '$lib/cadence';
+  import { playCountdownNumber, PREP_SEC } from '$lib/sound';
+  import { resolveUnits, systemForUnits, unitsForSystem, type UnitsPref } from '$lib/units';
   import { SURYA_REFERENCE_URL, leadLegForRound } from '$lib/surya';
   import { LOAD_OPTIONS, composeLoad, splitLoad } from '$lib/load';
   import { LOCAL_USER_ID, activeUserId, newId, setActiveUserId, type AvatarSettings, type AvatarSnapshot, type ExerciseState, type ManualActivityInput, type PauseInterval, type SessionRecord, type SessionStatus, type TrackSettings, type TrackingMode, type WeightRecord } from '$lib/types';
@@ -295,7 +297,7 @@ import DangerBold from '~icons/solar/danger-bold';
   let timerWork = $state(20);
   let timerRest = $state(10);
   let timerRounds = $state(8);
-  let timerPrep = $state(3);
+  let timerPrep = $state(10);
   const timerEntry = $derived(BUILDER_CATALOG.find((e) => e.slug === timerSlug) ?? BUILDER_CATALOG.find((e) => e.daily108));
   const timerTile = $derived(timerEntry ? libraryTile(timerEntry) : null);
   const timerConfig = $derived(normalizeIntervalConfig({ workSec: timerWork, restSec: timerRest, rounds: timerRounds, prepSec: timerPrep }));
@@ -535,27 +537,34 @@ import DangerBold from '~icons/solar/danger-bold';
   let setupStage = $state(0);
   let stageCountdown = $state<number | null>(null);
   let stageCountTimer: ReturnType<typeof setInterval> | null = null;
+  let prepAction: (() => void) | null = null;
   function cancelStageCountdown() {
     if (stageCountTimer) clearInterval(stageCountTimer);
     stageCountTimer = null;
     stageCountdown = null;
+    prepAction = null;
   }
-  /** Staged-exercise Start: 10-second Ready·Set·Go countdown, then the bout begins. */
-  function startStageCountdown() {
+  /** Every setup Start (staged, single exercise, Les Mills): a voiced
+   * 10-second Ready countdown (10…1 + start cue), then the action runs. */
+  function startStageCountdown(action?: (() => void) | null) {
     if (stageCountdown !== null) {
       cancelStageCountdown();
       return;
     }
-    stageCountdown = 10;
+    prepAction = typeof action === 'function' ? action : startExercise;
+    stageCountdown = PREP_SEC;
+    playCountdownNumber(PREP_SEC);
     stageCountTimer = setInterval(() => {
-      if (view !== 'setup') {
+      if (view !== 'setup' && view !== 'activity') {
         cancelStageCountdown();
         return;
       }
       stageCountdown = (stageCountdown ?? 1) - 1;
+      playCountdownNumber(stageCountdown);
       if (stageCountdown <= 0) {
+        const a = prepAction ?? startExercise;
         cancelStageCountdown();
-        startExercise();
+        a();
       }
     }, 1000);
   }
@@ -711,6 +720,7 @@ import DangerBold from '~icons/solar/danger-bold';
   const todayAllDone = $derived(dailyComplete && lesMillsComplete);
   const avatarDisplayBase = $derived(avatar.base === 'photo' ? avatar.chibiBase : avatar.base);
   const sexBase = $derived(sexBaseForProfile(profile, avatarDisplayBase));
+  const profileUnits = $derived(resolveUnits(profile?.units));
   const onboardUserIdHint = $derived(
     profiles.length === 0 && (sessions.length || weights.length || fitCheckIns.length || dietLogs.length) ? LOCAL_USER_ID : undefined
   );
@@ -859,6 +869,17 @@ import DangerBold from '~icons/solar/danger-bold';
     if (res.justCompleted) practiceTimer = res.timer;
   });
 
+  /** Global units live on the profile; FitTest seg toggles write back here. */
+  async function setProfileUnits(u: UnitsPref) {
+    if (!profile) return;
+    // JSON round-trip: profile is $state (proxies) — IDB structured
+    // clone rejects proxy objects (DataCloneError), silently losing saves.
+    const next = { ...(JSON.parse(JSON.stringify(profile)) as UserProfile), units: u, updatedAt: Date.now() };
+    profile = next;
+    await saveUserProfile(next);
+    profiles = await loadProfiles();
+    if (authUserId) queueSyncPush(authUserId, profile.email || pendingEmail || '');
+  }
   function queueSync() {
     if (authUserId && profile?.email) queueSyncPush(authUserId, profile.email);
   }
@@ -939,7 +960,7 @@ import DangerBold from '~icons/solar/danger-bold';
     if (avatarPhotoUrl) URL.revokeObjectURL(avatarPhotoUrl);
     avatarPhotoUrl = photo ? URL.createObjectURL(photo) : null;
     await maybeAutoApplyStage(false);
-    if (profile && authUserId) void pushSyncDocs(authUserId, profile.email || pendingEmail || '');
+    if (profile && authUserId) queueSyncPush(authUserId, profile.email || pendingEmail || '');
     // Catalog merge is progressive enhancement: TS seed renders now,
     // DB presentation overrides apply when the fetch lands (deriveds
     // re-read defs on the next tick/render anyway).
@@ -3227,8 +3248,14 @@ import DangerBold from '~icons/solar/danger-bold';
         title={track.track.title}
         progressLabel={track.status === 'partial' && track.partialSession?.completionPct !== undefined ? `${track.partialSession.completionPct}% watched` : track.status === 'done' ? 'Done today' : 'Not started'}
         progressPct={track.status === 'partial' ? (track.partialSession?.completionPct ?? 0) : track.status === 'done' ? 100 : 0}
-        primaryLabel={track.locked ? null : track.status === 'partial' ? 'Resume' : 'Start'}
-        onPrimary={() => trackFromDay(track, track.status === 'partial' ? 'resume' : 'start', returnPath)}
+        primaryLabel={track.locked ? null : stageCountdown !== null ? 'Cancel' : track.status === 'partial' ? 'Resume' : 'Start'}
+        showCountdown
+        countdown={stageCountdown}
+        countdownLabel={stageCountdown === null ? 'Ready · Set · Go' : stageCountdown > 6 ? 'Ready…' : stageCountdown > 3 ? 'Set…' : 'Go!'}
+        onPrimary={() => {
+          if (stageCountdown !== null) cancelStageCountdown();
+          else startStageCountdown(() => trackFromDay(track, track.status === 'partial' ? 'resume' : 'start', returnPath));
+        }}
       />
     </div>
   {/if}
@@ -3295,7 +3322,7 @@ import DangerBold from '~icons/solar/danger-bold';
           progressLabel={`${totals.perExercise[def.id] ?? 0} / ${def.target} today · ${Math.max(0, def.target - (totals.perExercise[def.id] ?? 0))} to go`}
           progressPct={((totals.perExercise[def.id] ?? 0) / def.target) * 100}
           primaryLabel={stageCountdown !== null ? 'Cancel' : 'Start'}
-          onPrimary={startStageCountdown}
+          onPrimary={() => startStageCountdown()}
           hint="10-second countdown, then the stages flow."
         />
       {:else}
@@ -3377,8 +3404,14 @@ import DangerBold from '~icons/solar/danger-bold';
         title={def.name}
         progressLabel={`${totals.perExercise[def.id] ?? 0} / ${def.target} today · ${Math.max(0, def.target - (totals.perExercise[def.id] ?? 0))} to go`}
         progressPct={((totals.perExercise[def.id] ?? 0) / def.target) * 100}
-        primaryLabel="Start"
-        onPrimary={startExercise}
+        primaryLabel={stageCountdown !== null ? 'Cancel' : 'Start'}
+        showCountdown
+        countdown={stageCountdown}
+        countdownLabel={stageCountdown === null ? 'Ready · Set · Go' : stageCountdown > 6 ? 'Ready…' : stageCountdown > 3 ? 'Set…' : 'Go!'}
+        onPrimary={() => {
+          if (stageCountdown !== null) cancelStageCountdown();
+          else startStageCountdown(startExercise);
+        }}
         hint="One set is however many you do between Start and Stop — stop, correct the count, repeat or done."
       />
       {/if}
@@ -3681,7 +3714,7 @@ import DangerBold from '~icons/solar/danger-bold';
   {/if}
 
   {#if view === 'fitTest'}
-    <FitTest today={todayKey} {selectedDate} checkIns={fitCheckIns} settings={fitSettings} sexBase={sexBase} onChange={onFitChange} onSyncNow={syncNowForFitTest} />
+    <FitTest today={todayKey} {selectedDate} checkIns={fitCheckIns} settings={fitSettings} sexBase={sexBase} units={profile?.units} onUnitsChange={setProfileUnits} onChange={onFitChange} onSyncNow={syncNowForFitTest} />
   {/if}
 
   {#if view === 'diet'}
@@ -4139,6 +4172,33 @@ import DangerBold from '~icons/solar/danger-bold';
       <div class="sub">Gender picks your chibi (Lin / Shao) for measurements and guidance.</div>
       {#if profile}<ProfileAvatar {profile} editable onChange={onProfileSave} />{/if}
       <Onboarding initial={profile} onSave={onProfileSave} />
+      {#if profile}
+        <div style="margin-top:14px">
+          <div class="tag">Units</div>
+          <div class="sub">Global — Fit Test, tape measures and walk speed follow this. Stored values stay metric; only display changes.</div>
+          <div class="seg" role="group" aria-label="Unit system" style="margin-top:8px">
+            <button class={systemForUnits(profileUnits) === 'metric' ? 'on' : ''} onclick={() => void setProfileUnits(unitsForSystem('metric'))}>Metric · kg/cm/km</button>
+            <button class={systemForUnits(profileUnits) === 'imperial' ? 'on' : ''} onclick={() => void setProfileUnits(unitsForSystem('imperial'))}>Imperial · lb/in/mi</button>
+          </div>
+          <div class="row" style="margin-top:10px;flex-wrap:wrap;align-items:center">
+            <span class="sub">Weight</span>
+            <div class="seg" role="group" aria-label="Weight unit">
+              <button class={profileUnits.weight === 'kg' ? 'on' : ''} onclick={() => void setProfileUnits({ ...profileUnits, weight: 'kg' })}>kg</button>
+              <button class={profileUnits.weight === 'lb' ? 'on' : ''} onclick={() => void setProfileUnits({ ...profileUnits, weight: 'lb' })}>lb</button>
+            </div>
+            <span class="sub">Tape</span>
+            <div class="seg" role="group" aria-label="Tape unit">
+              <button class={profileUnits.tape === 'cm' ? 'on' : ''} onclick={() => void setProfileUnits({ ...profileUnits, tape: 'cm' })}>cm</button>
+              <button class={profileUnits.tape === 'in' ? 'on' : ''} onclick={() => void setProfileUnits({ ...profileUnits, tape: 'in' })}>in</button>
+            </div>
+            <span class="sub">Speed</span>
+            <div class="seg" role="group" aria-label="Speed unit">
+              <button class={profileUnits.distance === 'km' ? 'on' : ''} onclick={() => void setProfileUnits({ ...profileUnits, distance: 'km' })}>km/h</button>
+              <button class={profileUnits.distance === 'mi' ? 'on' : ''} onclick={() => void setProfileUnits({ ...profileUnits, distance: 'mi' })}>mph</button>
+            </div>
+          </div>
+        </div>
+      {/if}
       <div class="row" style="margin-top:12px;flex-wrap:wrap">
         <button class="btn2" onclick={onLogout}>Log out</button>
         <span class="sub">Switching profiles lives on the sign-in screen after logout.</span>

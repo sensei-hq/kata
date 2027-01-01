@@ -18,6 +18,8 @@ export type Goal = 'get-moving' | 'lose-fat' | 'build-strength' | 'flexibility' 
 export type DietType = 'none' | 'vegetarian' | 'vegan' | 'keto' | 'high-protein';
 export type Equipment = 'bodyweight' | 'bands' | 'dumbbells' | 'full';
 
+import { defaultUnitsForLocale, type UnitsPref } from './units';
+
 export interface UserProfile {
   id: string;
   userId: string;
@@ -37,6 +39,8 @@ export interface UserProfile {
   /** Preset picture choice (an avatarSrc path); uploads live in
    * the device-local profilePhotos store, keyed by user id. */
   picSrc?: string;
+  /** Global unit preferences (weight/tape/distance display). */
+  units?: UnitsPref;
   createdAt: number;
   updatedAt: number;
 }
@@ -54,6 +58,7 @@ export interface ProfileInput {
   problemAreas?: string[];
   minutesPerDay?: number;
   equipment?: Equipment;
+  units?: UnitsPref;
 }
 
 export function normalizeEmail(email: string): string {
@@ -92,6 +97,10 @@ export function buildProfile(input: ProfileInput, userIdHint?: string, now = Dat
     name: input.name.trim(),
     email: normalizeEmail(input.email),
     gender: input.gender as Gender,
+    // Clone: existing/input units may be $state proxies (App profile)
+    // which IDB structured clone rejects (DataCloneError silently
+    // dropped a gender edit in e2e, 2026-12-31).
+    units: input.units ? { ...input.units } : existing?.units ? { ...existing.units } : defaultUnitsForLocale(),
     ageYears: Math.round(input.ageYears ?? 0),
     heightCm: Math.round(input.heightCm ?? 0),
     activityLevel: input.activityLevel ?? existing?.activityLevel,

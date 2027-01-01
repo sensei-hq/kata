@@ -10,6 +10,7 @@ import { parseDateKey } from './seed';
 
 export type FitMetricKey =
   | 'weightKg' | 'bodyFatPct' | 'muscleMassKg' | 'visceralFat' | 'waterPct'
+  | 'subcutaneousFatPct' | 'boneMassKg' | 'proteinPct' | 'skeletalMusclePct'
   | 'neckCm' | 'chestCm' | 'waistCm' | 'hipCm' | 'armCm' | 'armRCm' | 'thighCm' | 'thighRCm'
   | 'pushUps' | 'squats' | 'plankSec' | 'deadHangSec' | 'crunches'
   | 'burpees' | 'sitReachCm' | 'restingHr' | 'mileSec';
@@ -57,6 +58,10 @@ export const FIT_METRICS: FitMetric[] = [
   { key: 'muscleMassKg', label: 'Muscle mass', unit: 'kg', category: 'scale', direction: 'higher', step: '0.1', instructions: 'From your smart scale app (skeletal muscle / lean mass — use the same number every week).' },
   { key: 'visceralFat', label: 'Visceral fat', unit: 'level', category: 'scale', direction: 'lower', step: '1', min: 1, max: 60, instructions: 'Visceral fat level from your smart scale app.' },
   { key: 'waterPct', label: 'Body water', unit: '%', category: 'scale', direction: 'neutral', step: '0.1', min: 20, max: 80, instructions: 'Body water % from your smart scale app. Hydration swings this — trend matters, not one reading.' },
+  { key: 'subcutaneousFatPct', label: 'Subcutaneous fat', unit: '%', category: 'scale', direction: 'lower', step: '0.1', min: 1, max: 70, instructions: 'Subcutaneous (under-skin) fat % from your smart scale app. Optional — same number weekly.' },
+  { key: 'boneMassKg', label: 'Bone mass', unit: 'kg', category: 'scale', direction: 'neutral', step: '0.1', instructions: 'Bone mass from your smart scale app. Optional — mostly a trend reference.' },
+  { key: 'proteinPct', label: 'Protein', unit: '%', category: 'scale', direction: 'neutral', step: '0.1', min: 5, max: 40, instructions: 'Protein % from your smart scale app. Optional.' },
+  { key: 'skeletalMusclePct', label: 'Skeletal muscle', unit: '%', category: 'scale', direction: 'higher', step: '0.1', min: 10, max: 80, instructions: 'Skeletal muscle % from your smart scale app (some scales show kg — use % here for trend). Optional.' },
   // Tape measurements
   { key: 'neckCm', label: 'Neck', unit: 'cm', category: 'tape', direction: 'neutral', step: '0.5', instructions: 'Tape around the middle of the neck, just above the collarbone. Snug, not squeezing.' },
   { key: 'chestCm', label: 'Chest', unit: 'cm', category: 'tape', direction: 'neutral', step: '0.5', instructions: 'Tape around the fullest part of the chest, arms relaxed at your sides.', instructionsF: 'Tape around the fullest part of the bust, arms relaxed at your sides. Same level every week.' },

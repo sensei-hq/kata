@@ -235,14 +235,20 @@ async function runQueuedPush(): Promise<void> {
 }
 
 /** Push now (no debounce) and resolve with the outcome — the
- * explicit Save-button path: attempt remote save, retry, report. */
-export function syncNow(authUserId: string, authEmail: string): Promise<boolean> {
-  if (!supabaseClient || !authEmail) return Promise.resolve(false);
+ * explicit Save-button path: attempt remote save, retry, report.
+ * If the resolving cycle predated this Save (a boot/debounce push
+ * already in flight), one fresh cycle carrying this payload runs
+ * before failure is reported — Save must judge its own push. */
+export async function syncNow(authUserId: string, authEmail: string): Promise<boolean> {
+  if (!supabaseClient || !authEmail) return false;
   pushQueued = { id: authUserId, email: authEmail };
   if (pushTimer) clearTimeout(pushTimer);
   const done = new Promise<boolean>((resolve) => { syncWaiters.push({ resolve, afterStart: cyclesStarted }); });
   void runQueuedPush();
-  return done;
+  if (await done) return true;
+  pushQueued = { id: authUserId, email: authEmail };
+  void runQueuedPush();
+  return new Promise<boolean>((resolve) => { syncWaiters.push({ resolve, afterStart: cyclesStarted }); });
 }
 
 /** Debounced push for mutation call sites (session saved, plan

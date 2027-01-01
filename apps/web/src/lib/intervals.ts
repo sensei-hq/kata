@@ -18,27 +18,27 @@ export const INTERVAL_PRESETS: Record<string, IntervalPreset> = {
   tabata: {
     label: 'Tabata',
     description: '20s work / 10s rest × 8',
-    config: { workSec: 20, restSec: 10, rounds: 8, prepSec: 3 }
+    config: { workSec: 20, restSec: 10, rounds: 8, prepSec: 10 }
   },
   hiit: {
     label: 'HIIT',
     description: '40s work / 20s rest × 10',
-    config: { workSec: 40, restSec: 20, rounds: 10, prepSec: 3 }
+    config: { workSec: 40, restSec: 20, rounds: 10, prepSec: 10 }
   },
   sprint: {
     label: 'Sprint',
     description: '20s work / 40s rest × 8',
-    config: { workSec: 20, restSec: 40, rounds: 8, prepSec: 3 }
+    config: { workSec: 20, restSec: 40, rounds: 8, prepSec: 10 }
   },
   emom: {
     label: 'EMOM',
     description: '60s rounds, no rest × 10',
-    config: { workSec: 60, restSec: 0, rounds: 10, prepSec: 3 }
+    config: { workSec: 60, restSec: 0, rounds: 10, prepSec: 10 }
   },
   cardio: {
     label: 'Cardio',
     description: '30s work / 15s rest × 12',
-    config: { workSec: 30, restSec: 15, rounds: 12, prepSec: 3 }
+    config: { workSec: 30, restSec: 15, rounds: 12, prepSec: 10 }
   }
 };
 
@@ -49,7 +49,7 @@ export function normalizeIntervalConfig(c: Partial<IntervalConfig>): IntervalCon
     workSec: clamp(c.workSec ?? 20, 5, 300),
     restSec: clamp(c.restSec ?? 10, 0, 300),
     rounds: clamp(c.rounds ?? 8, 1, 99),
-    prepSec: clamp(c.prepSec ?? 3, 0, 30)
+    prepSec: clamp(c.prepSec ?? 10, 0, 30)
   };
 }
 

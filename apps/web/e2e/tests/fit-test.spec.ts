@@ -156,6 +156,43 @@ test('resting HR first, level stepper, and recovery HR persist', async ({ page }
   { timeout: 5000 }).toBe(65);
 });
 
+test('scale extended body comp persists; computed fat/lean mass shows', async ({ page }) => {
+  await page.goto('/fit-test');
+  await expect(page.getByRole('heading', { name: 'Scale' }).first()).toBeVisible();
+  await page.locator('input[type="number"]').first().fill('80');
+  await page.getByRole('spinbutton', { name: /Body fat/ }).fill('25');
+  await expect(page.getByText(/Fat mass/)).toBeVisible();
+  await page.getByRole('spinbutton', { name: /Subcutaneous fat/ }).fill('18.5');
+  await page.getByRole('spinbutton', { name: /Bone mass/ }).fill('6.2');
+  await advanceTo(page, 'Neck');
+  await expect.poll(async () =>
+    (await readCheckIns(page)).find((r) => r.values?.subcutaneousFatPct != null)?.values.subcutaneousFatPct ?? 0,
+  { timeout: 5000 }).toBe(18.5);
+  const rec = (await readCheckIns(page)).find((r) => r.values?.boneMassKg != null);
+  expect(rec.values.boneMassKg).toBeCloseTo(6.2 / 2.20462, 1);
+});
+
+test('units are profile-global: settings change shows in fit test', async ({ page }) => {
+  await page.goto('/settings');
+  await page.getByRole('button', { name: 'Metric · kg/cm/km' }).click();
+  await expect.poll(async () => page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((res, rej) => {
+      const r = indexedDB.open('kata');
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    });
+    const rows = await new Promise<unknown[]>((res, rej) => {
+      const q = db.transaction('profiles').objectStore('profiles').getAll();
+      q.onsuccess = () => res(q.result as unknown[]);
+      q.onerror = () => rej(q.error);
+    });
+    return (rows[0] as { units?: { weight?: string } } | undefined)?.units?.weight ?? '';
+  }), { timeout: 5000 }).toBe('kg');
+  await page.goto('/fit-test');
+  const cls = await page.getByRole('group', { name: 'Weight unit' }).getByRole('button', { name: 'kg' }).getAttribute('class');
+  expect(cls).toContain('on');
+});
+
 test('ready countdown: cancel during ready records nothing', async ({ page }) => {
   await page.goto('/fit-test');
   await expect(page.getByRole('heading', { name: 'Scale' }).first()).toBeVisible();

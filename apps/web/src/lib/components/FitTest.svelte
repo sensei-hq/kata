@@ -8,6 +8,8 @@
   import { db } from '$lib/db';
   import { exerciseTile } from '$lib/tiles';
   import { assetUrl } from '$lib/assets';
+import { playCountdownNumber, tickBeep, PREP_SEC } from '$lib/sound';
+import { convertSpeed, defaultUnitsForLocale, speedFromMileSec, speedLabel, type UnitsPref } from '$lib/units';
 import PlayBold from '~icons/solar/play-bold';
 import CheckBold from '~icons/solar/check-bold';
 import AlarmBold from '~icons/solar/alarm-bold';
@@ -31,7 +33,9 @@ import FireBold from '~icons/solar/fire-bold';
     checkIns,
     settings,
     sexBase,
+    units,
     onChange,
+    onUnitsChange,
     onSyncNow
   }: {
     today: string;
@@ -42,6 +46,9 @@ import FireBold from '~icons/solar/fire-bold';
     sexBase: 'lin' | 'shao';
     onChange: (checkIns: FitCheckIn[], settings: FitSettings, saved?: FitCheckIn) => void;
     /** Attempt an immediate remote sync (with retries); resolves the outcome. */
+    /** Global unit preferences from the profile (display/entry only). */
+    units?: UnitsPref;
+    onUnitsChange?: (u: UnitsPref) => void;
     onSyncNow?: () => Promise<boolean>;
   } = $props();
 
@@ -60,7 +67,7 @@ import FireBold from '~icons/solar/fire-bold';
   // One stage per measure (Surya-like): site image preview left,
   // single value entry right. Perf tests follow, then Review.
   const stages = [
-    { label: 'Scale', keys: ['weightKg', 'bodyFatPct', 'muscleMassKg', 'visceralFat', 'waterPct'] as FitMetricKey[] },
+    { label: 'Scale', keys: ['weightKg', 'bodyFatPct', 'muscleMassKg', 'visceralFat', 'waterPct', 'subcutaneousFatPct', 'boneMassKg', 'proteinPct', 'skeletalMusclePct'] as FitMetricKey[] },
     { label: 'Neck', keys: ['neckCm'] as FitMetricKey[] },
     { label: 'Chest', keys: ['chestCm'] as FitMetricKey[] },
     { label: 'Waist', keys: ['waistCm'] as FitMetricKey[] },
@@ -193,8 +200,16 @@ import FireBold from '~icons/solar/fire-bold';
   let draftCreatedAt = 0;
   let sameArm = $state(true);
   let sameThigh = $state(true);
-  let weightUnit = $state<'kg' | 'lb'>('lb');
-  let tapeUnit = $state<'cm' | 'in'>('in');
+  const localeUnits = defaultUnitsForLocale();
+  let weightOverride = $state<'kg' | 'lb' | null>(null);
+  let tapeOverride = $state<'cm' | 'in' | null>(null);
+  let distanceOverride = $state<'km' | 'mi' | null>(null);
+  const weightUnit = $derived(weightOverride ?? units?.weight ?? localeUnits.weight);
+  const tapeUnit = $derived(tapeOverride ?? units?.tape ?? localeUnits.tape);
+  const distanceUnit = $derived(distanceOverride ?? units?.distance ?? localeUnits.distance);
+  function setWeightUnit(u: 'kg' | 'lb') { weightOverride = u; onUnitsChange?.({ weight: u, tape: tapeUnit, distance: distanceUnit }); }
+  function setTapeUnit(u: 'cm' | 'in') { tapeOverride = u; onUnitsChange?.({ weight: weightUnit, tape: u, distance: distanceUnit }); }
+  function setDistanceUnit(u: 'km' | 'mi') { distanceOverride = u; onUnitsChange?.({ weight: weightUnit, tape: tapeUnit, distance: u }); composeMileVariant(); void persistDraft(); }
   let saveMsg = $state('');
   let editingId = $state<string | null>(null);
 
@@ -209,7 +224,6 @@ import FireBold from '~icons/solar/fire-bold';
   let prepSec = $state(0);
   let audioOn = $state(true);
   let pendingStart: (() => void) | null = null;
-  let audioCtx: AudioContext | null = null;
 
   function stopTimer() {
     if (timerHandle) clearInterval(timerHandle);
@@ -218,25 +232,6 @@ import FireBold from '~icons/solar/fire-bold';
     prepSec = 0;
     pendingStart = null;
   }
-  function beep(freq: number, dur = 0.08) {
-    if (!audioOn) return;
-    try {
-      const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (!Ctx) return;
-      audioCtx ??= new Ctx();
-      if (audioCtx.state === 'suspended') void audioCtx.resume();
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.frequency.value = freq;
-      osc.type = 'sine';
-      gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
-      osc.connect(gain).connect(audioCtx.destination);
-      osc.start();
-      osc.stop(audioCtx.currentTime + dur);
-    } catch { /* audio unavailable — the visual countdown still runs */ }
-  }
-  const PREP_SEC = 10;
   function beginTimed(key: FitMetricKey | undefined, start: () => void) {
     stopTimer();
     timerKey = key ?? null;
@@ -245,17 +240,17 @@ import FireBold from '~icons/solar/fire-bold';
     prepSec = PREP_SEC;
     timerRunning = true;
     pendingStart = start;
-    beep(660, 0.06);
+    playCountdownNumber(PREP_SEC, audioOn);
     timerHandle = setInterval(() => {
       prepSec -= 1;
       if (prepSec <= 0) {
         const s = pendingStart;
         pendingStart = null;
         prepSec = 0;
-        beep(1320, 0.25);
+        playCountdownNumber(0, audioOn);
         s?.();
-      } else if (prepSec <= 3) {
-        beep(880, 0.08);
+      } else {
+        playCountdownNumber(prepSec, audioOn);
       }
     }, 1000);
   }
@@ -277,8 +272,10 @@ import FireBold from '~icons/solar/fire-bold';
       timerStartedAt = Date.now();
       timerHandle = setInterval(() => {
         timerSec = Math.max(0, timerSec - 1);
+        const elapsed = sec - timerSec;
+        if (elapsed > 0 && elapsed % 10 === 0 && timerSec > 0) tickBeep(880, 0.06);
         if (timerSec === 0) {
-          beep(1320, 0.25);
+          tickBeep(1320, 0.25);
           recordTiming(timerKey);
           timerKey = null;
           timerStartedAt = 0;
@@ -293,7 +290,7 @@ import FireBold from '~icons/solar/fire-bold';
       timerSec = 0;
       timerMode = 'up';
       timerStartedAt = Date.now();
-      timerHandle = setInterval(() => (timerSec += 1), 1000);
+      timerHandle = setInterval(() => { timerSec += 1; if (timerSec % 10 === 0) tickBeep(880, 0.06); }, 1000);
     });
   }
   function finishTimer() {
@@ -331,7 +328,7 @@ import FireBold from '~icons/solar/fire-bold';
       const s = Math.round(canonical);
       return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     }
-    if (metric.key === 'weightKg' || metric.key === 'muscleMassKg') {
+    if (metric.key === 'weightKg' || metric.key === 'muscleMassKg' || metric.key === 'boneMassKg') {
       return String(Math.round((weightUnit === 'lb' ? canonical * 2.20462 : canonical) * 10) / 10);
     }
     if (metric.unit === 'cm') {
@@ -351,7 +348,7 @@ import FireBold from '~icons/solar/fire-bold';
     }
     const n = parseFloat(raw);
     if (!Number.isFinite(n)) return undefined;
-    if (metric.key === 'weightKg' || metric.key === 'muscleMassKg') {
+    if (metric.key === 'weightKg' || metric.key === 'muscleMassKg' || metric.key === 'boneMassKg') {
       return Math.round((weightUnit === 'lb' ? n * 0.45359237 : n) * 100) / 100;
     }
     if (metric.unit === 'cm') {
@@ -360,7 +357,7 @@ import FireBold from '~icons/solar/fire-bold';
     return n;
   }
   function displayUnit(metric: FitMetric): string {
-    if (metric.key === 'weightKg' || metric.key === 'muscleMassKg') return weightUnit;
+    if (metric.key === 'weightKg' || metric.key === 'muscleMassKg' || metric.key === 'boneMassKg') return weightUnit;
     if (metric.unit === 'cm') return tapeUnit;
     return metric.unit;
   }
@@ -384,7 +381,13 @@ import FireBold from '~icons/solar/fire-bold';
     }
     const mileVar = (edit ?? todays)?.variants?.mileSec ?? '';
     draftMileIndoor = !/outdoor/i.test(mileVar);
-    draftMileSpeed = mileVar.match(/([\d.]+)\s*mph/i)?.[1] ?? '';
+    const speedMatch = mileVar.match(/([\d.]+)\s*(mph|km\/h)/i);
+    if (speedMatch) {
+      const from = /km/i.test(speedMatch[2]) ? 'km' : 'mi';
+      draftMileSpeed = String(Math.round(convertSpeed(parseFloat(speedMatch[1]), from, distanceUnit) * 10) / 10);
+    } else {
+      draftMileSpeed = '';
+    }
     draftVariants = { ...((edit ?? todays)?.variants ?? {}) };
     // Legacy records: derive the level from the recorded variant name.
     const srcRec = edit ?? todays;
@@ -454,7 +457,7 @@ import FireBold from '~icons/solar/fire-bold';
   function composeMileVariant() {
     const parts: string[] = [draftMileIndoor ? 'indoor' : 'outdoor'];
     const sp = parseFloat(draftMileSpeed);
-    if (Number.isFinite(sp)) parts.push(`${sp} mph`);
+    if (Number.isFinite(sp)) parts.push(`${sp} ${speedLabel(distanceUnit)}`);
     draftVariants.mileSec = parts.join(' · ');
   }
   function setMileVariant(indoor: boolean) {
@@ -755,8 +758,8 @@ import FireBold from '~icons/solar/fire-bold';
     {#if step < 7}
       {#if stages[step].label === 'Scale'}
         <div class="seg" role="group" aria-label="Weight unit">
-          <button class={weightUnit === 'lb' ? 'on' : ''} onclick={() => (weightUnit = 'lb')}>lb</button>
-          <button class={weightUnit === 'kg' ? 'on' : ''} onclick={() => (weightUnit = 'kg')}>kg</button>
+          <button class={weightUnit === 'lb' ? 'on' : ''} onclick={() => setWeightUnit('lb')}>lb</button>
+          <button class={weightUnit === 'kg' ? 'on' : ''} onclick={() => setWeightUnit('kg')}>kg</button>
         </div>
         <label class="fit-field">Weight ({displayUnit(FIT_METRIC_BY_KEY.get('weightKg')!)})
           <input type="number" inputmode="decimal" step="0.1" bind:value={draft.weightKg} onchange={() => void persistDraft()} placeholder="—" />
@@ -767,13 +770,24 @@ import FireBold from '~icons/solar/fire-bold';
             <input type="number" inputmode="decimal" step={metric.step} bind:value={draft[metric.key]} onchange={() => void persistDraft()} placeholder="—" />
           </label>
         {/each}
+        {#if draftStr('weightKg') && draftStr('bodyFatPct')}
+          {const comp = $derived.by(() => {
+            const kgVal = fromDisplay(FIT_METRIC_BY_KEY.get('weightKg')!, draftStr('weightKg'));
+            const fatPct = parseFloat(String(draft.bodyFatPct ?? ''));
+            if (!kgVal || !Number.isFinite(fatPct)) return null;
+            const fatKg = (kgVal * fatPct) / 100;
+            const shown = (v: number) => (weightUnit === 'lb' ? (v * 2.20462).toFixed(1) : v.toFixed(1));
+            return `Fat mass ${shown(fatKg)} ${weightUnit} · Lean mass ${shown(kgVal - fatKg)} ${weightUnit} (computed)`;
+          })}
+          {#if comp}<div class="sub" role="status">{comp}</div>{/if}
+        {/if}
       {:else if stages[step].label === 'Arm' || stages[step].label === 'Thigh'}
         {const lm = $derived(FIT_METRIC_BY_KEY.get(stages[step].keys[0])!)}
         {const rm = $derived(FIT_METRIC_BY_KEY.get(stages[step].keys[1])!)}
         {const isArm = $derived(stages[step].label === 'Arm')}
         <div class="seg" role="group" aria-label="Tape unit">
-          <button class={tapeUnit === 'in' ? 'on' : ''} onclick={() => (tapeUnit = 'in')}>inches</button>
-          <button class={tapeUnit === 'cm' ? 'on' : ''} onclick={() => (tapeUnit = 'cm')}>cm</button>
+          <button class={tapeUnit === 'in' ? 'on' : ''} onclick={() => setTapeUnit('in')}>inches</button>
+          <button class={tapeUnit === 'cm' ? 'on' : ''} onclick={() => setTapeUnit('cm')}>cm</button>
         </div>
         <label class="fit-field">{lm.label} ({displayUnit(lm)})
           <input type="number" inputmode="decimal" step="0.5" bind:value={draft[lm.key]} onchange={() => void persistDraft()} placeholder="—" />
@@ -785,8 +799,8 @@ import FireBold from '~icons/solar/fire-bold';
       {:else}
         {const metric = $derived(FIT_METRIC_BY_KEY.get(stages[step].keys[0])!)}
         <div class="seg" role="group" aria-label="Tape unit">
-          <button class={tapeUnit === 'in' ? 'on' : ''} onclick={() => (tapeUnit = 'in')}>inches</button>
-          <button class={tapeUnit === 'cm' ? 'on' : ''} onclick={() => (tapeUnit = 'cm')}>cm</button>
+          <button class={tapeUnit === 'in' ? 'on' : ''} onclick={() => setTapeUnit('in')}>inches</button>
+          <button class={tapeUnit === 'cm' ? 'on' : ''} onclick={() => setTapeUnit('cm')}>cm</button>
         </div>
         <label class="fit-field">{metric.label} ({displayUnit(metric)})
           <input type="number" inputmode="decimal" step={metric.step} bind:value={draft[metric.key]} onchange={() => void persistDraft()} placeholder="—" />
@@ -824,13 +838,17 @@ import FireBold from '~icons/solar/fire-bold';
           <input type="text" inputmode="numeric" bind:value={draft[metric.key]} onchange={() => void persistDraft()} placeholder="17:00" />
         </label>
         {#if draftStr('mileSec') && fromDisplay(metric, draftStr('mileSec'))}
-          <div class="sub">≈ {(3600 / fromDisplay(metric, draftStr('mileSec'))!).toFixed(1)} mph over 1 mile</div>
+          <div class="sub">≈ {speedFromMileSec(fromDisplay(metric, draftStr('mileSec'))!, distanceUnit).toFixed(1)} {speedLabel(distanceUnit)} over 1 mile</div>
         {/if}
         <div class="seg" role="group" aria-label="Walk location">
           <button class={draftMileIndoor ? 'on' : ''} onclick={() => setMileVariant(true)}>Indoor</button>
           <button class={!draftMileIndoor ? 'on' : ''} onclick={() => setMileVariant(false)}>Outdoor</button>
         </div>
-        <label class="fit-field">Speed (mph)
+        <div class="seg" role="group" aria-label="Speed unit">
+          <button class={distanceUnit === 'mi' ? 'on' : ''} onclick={() => setDistanceUnit('mi')}>mph</button>
+          <button class={distanceUnit === 'km' ? 'on' : ''} onclick={() => setDistanceUnit('km')}>km/h</button>
+        </div>
+        <label class="fit-field">Speed ({speedLabel(distanceUnit)})
           <input type="number" inputmode="decimal" step="0.1" bind:value={draftMileSpeed} onchange={() => { composeMileVariant(); void persistDraft(); }} placeholder="4" />
         </label>
       {:else}

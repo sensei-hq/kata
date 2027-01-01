@@ -3,6 +3,7 @@
    * chibi animation: prep → work/rest rounds with beeps on phase
    * changes, auto-complete at the total. Parent logs the session. */
   import { intervalTotalSec, phaseAt, type IntervalConfig } from '$lib/intervals';
+  import { playCountdownNumber } from '$lib/sound';
 
   let {
     config,
@@ -62,8 +63,21 @@
     const k = `${phase.phase}:${phase.round}`;
     if (k !== lastPhaseKey && elapsed > 0) {
       lastPhaseKey = k;
-      if (phase.phase === 'work') beep(880);
+      if (phase.phase === 'work' && phase.round > 1) beep(880);
       else if (phase.phase === 'rest') beep(440);
+    }
+  });
+
+  let lastPrepSec = -1;
+  $effect(() => {
+    if (phase.phase === 'work' && lastPrepSec === 1) playCountdownNumber(0, !muted);
+    if (phase.phase === 'prep') {
+      if (running && phase.phaseLeftSec !== lastPrepSec) {
+        lastPrepSec = phase.phaseLeftSec;
+        playCountdownNumber(phase.phaseLeftSec, !muted);
+      }
+    } else {
+      lastPrepSec = -1;
     }
   });
 

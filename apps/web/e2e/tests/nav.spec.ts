@@ -79,7 +79,7 @@ test('live session fits a short window without scrolling', async ({ page }) => {
   await page.goto('/activity?date=2027-01-01&exercise=lunges&from=/');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const stop = page.getByRole('button', { name: 'Stop', exact: true });
-  await expect(stop).toBeVisible();
+  await expect(stop).toBeVisible({ timeout: 15000 }); // voiced 10s Ready countdown first
   const box = await stop.boundingBox();
   expect(box).not.toBeNull();
   expect(box!.y + box!.height).toBeLessThanOrEqual(600);

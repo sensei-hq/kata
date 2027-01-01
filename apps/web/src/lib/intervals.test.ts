@@ -4,12 +4,12 @@ import { INTERVAL_PRESETS, intervalTotalSec, normalizeIntervalConfig, phaseAt, t
 const tabata = INTERVAL_PRESETS['tabata'].config;
 
 describe('interval presets + totals', () => {
-  it('tabata is 20/10 x8 with 3s prep = 233s total', () => {
-    expect(tabata).toEqual({ workSec: 20, restSec: 10, rounds: 8, prepSec: 3 });
-    expect(intervalTotalSec(tabata)).toBe(233);
+  it('tabata is 20/10 x8 with 10s prep = 240s total', () => {
+    expect(tabata).toEqual({ workSec: 20, restSec: 10, rounds: 8, prepSec: 10 });
+    expect(intervalTotalSec(tabata)).toBe(240);
   });
   it('emom has no rest between rounds', () => {
-    expect(intervalTotalSec(INTERVAL_PRESETS['emom'].config)).toBe(3 + 10 * 60);
+    expect(intervalTotalSec(INTERVAL_PRESETS['emom'].config)).toBe(10 + 10 * 60);
   });
   it('normalize clamps out-of-range values', () => {
     expect(normalizeIntervalConfig({ workSec: 1, restSec: -5, rounds: 0, prepSec: 99 })).toEqual({
@@ -20,20 +20,20 @@ describe('interval presets + totals', () => {
 
 describe('phaseAt', () => {
   it('prep counts down before round 1 work', () => {
-    expect(phaseAt(0, tabata)).toMatchObject({ phase: 'prep', round: 1, phaseLeftSec: 3 });
-    expect(phaseAt(2, tabata)).toMatchObject({ phase: 'prep', phaseLeftSec: 1 });
+    expect(phaseAt(0, tabata)).toMatchObject({ phase: 'prep', round: 1, phaseLeftSec: 10 });
+    expect(phaseAt(9, tabata)).toMatchObject({ phase: 'prep', phaseLeftSec: 1 });
   });
   it('work phases run 20s in round 1', () => {
-    expect(phaseAt(3, tabata)).toMatchObject({ phase: 'work', round: 1, phaseLeftSec: 20 });
-    expect(phaseAt(22, tabata)).toMatchObject({ phase: 'work', round: 1, phaseLeftSec: 1 });
+    expect(phaseAt(10, tabata)).toMatchObject({ phase: 'work', round: 1, phaseLeftSec: 20 });
+    expect(phaseAt(29, tabata)).toMatchObject({ phase: 'work', round: 1, phaseLeftSec: 1 });
   });
   it('rest follows work except after the last round', () => {
-    expect(phaseAt(23, tabata)).toMatchObject({ phase: 'rest', round: 1, phaseLeftSec: 10 });
-    expect(phaseAt(33, tabata)).toMatchObject({ phase: 'work', round: 2, phaseLeftSec: 20 });
-    expect(phaseAt(232, tabata)).toMatchObject({ phase: 'work', round: 8, phaseLeftSec: 1 });
+    expect(phaseAt(30, tabata)).toMatchObject({ phase: 'rest', round: 1, phaseLeftSec: 10 });
+    expect(phaseAt(40, tabata)).toMatchObject({ phase: 'work', round: 2, phaseLeftSec: 20 });
+    expect(phaseAt(239, tabata)).toMatchObject({ phase: 'work', round: 8, phaseLeftSec: 1 });
   });
   it('done at and past the total', () => {
-    expect(phaseAt(233, tabata)).toMatchObject({ phase: 'done', round: 8, phaseLeftSec: 0 });
+    expect(phaseAt(240, tabata)).toMatchObject({ phase: 'done', round: 8, phaseLeftSec: 0 });
     expect(phaseAt(9999, tabata).phase).toBe('done');
   });
   it('zero-rest config rolls straight into the next round', () => {

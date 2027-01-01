@@ -189,6 +189,14 @@ describe('fit flow order and levels (DR-37)', () => {
     expect(FIT_METRIC_BY_KEY.get('restingHr')!.levels).toBeUndefined();
     expect(FIT_METRIC_BY_KEY.get('mileSec')!.levels).toBeUndefined();
   });
+  it('extended body comp metrics are optional scale entries', () => {
+    for (const k of ['subcutaneousFatPct', 'boneMassKg', 'proteinPct', 'skeletalMusclePct'] as const) {
+      const m = FIT_METRIC_BY_KEY.get(k);
+      expect(m, k).toBeTruthy();
+      expect(m!.category).toBe('scale');
+    }
+    expect(FIT_METRIC_BY_KEY.get('boneMassKg')!.unit).toBe('kg');
+  });
   it('push-up ladder runs incline to one-arm', () => {
     const lv = FIT_METRIC_BY_KEY.get('pushUps')!.levels!;
     expect(lv[0]).toBe('Incline');

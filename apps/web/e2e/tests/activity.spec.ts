@@ -26,6 +26,8 @@ test('exercise deep-link: reps-only setup, bout Stop-correct-Repeat-Done', async
 
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   await expect(page).toHaveURL(/\/activity\?/);
+  await expect(page.getByRole('button', { name: 'Cancel', exact: true })).toBeVisible();
+  await page.clock.fastForward(10_000); // voiced 10s Ready countdown
   await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
   await expect(page.getByText(/remaining of 108/)).toBeVisible();
   await expect(page.locator('.activity-counter')).toHaveText('0');
@@ -42,6 +44,17 @@ test('exercise deep-link: reps-only setup, bout Stop-correct-Repeat-Done', async
   await page.getByRole('button', { name: 'Done', exact: true }).click();
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole('button', { name: /Lunges, 3 of 108/ })).toBeVisible();
+});
+
+test('single start runs 10s ready countdown; Cancel records nothing', async ({ page }) => {
+  await page.goto('/activity?date=2027-01-01&exercise=lunges&from=/');
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Cancel', exact: true })).toBeVisible();
+  await expect(page.getByText('Ready…')).toBeVisible();
+  await page.clock.fastForward(4000);
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0);
 });
 
 test('surya setup: stages pane cycles the preview, no variant chips', async ({ page }) => {
@@ -90,6 +103,7 @@ test('video track: Week Start lands on ready panel, Start opens session, Discard
   await expect(page.getByRole('heading', { name: 'HIIT: Power' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await page.clock.fastForward(10_000); // voiced 10s Ready countdown
   await page.mouse.move(640, 300); // reveal auto-hiding overlay controls
   await expect(page.getByRole('button', { name: /Stop & log/ })).toBeVisible();
 

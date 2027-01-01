@@ -1,0 +1,24 @@
+[package]
+name = "kata-db"
+description = "Kata database layer: local SQLite + Supabase/Postgres repositories and migrations"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+kata-core = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+uuid = { workspace = true }
+chrono = { workspace = true }
+sqlx = { workspace = true }
+tokio = { workspace = true }
+
+[dev-dependencies]
+kata-import = { workspace = true }
+tempfile = { workspace = true }

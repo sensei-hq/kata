@@ -1,0 +1,23 @@
+{
+  "name": "@kata/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./schema": "./src/schema/index.ts",
+    "./entitlements": "./src/entitlements/index.ts",
+    "./constants": "./src/constants/index.ts",
+    "./utils": "./src/utils/index.ts"
+  },
+  "dependencies": {
+    "zod": "^3.25.67"
+  },
+  "peerDependencies": {
+    "typescript": "^5.9.2"
+  }
+}

@@ -1,0 +1,24 @@
+[package]
+name = "kata-cli"
+description = "Kata CLI (`kata`): thin HTTP client for the katad daemon"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "kata"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+kata-core = { workspace = true }
+tokio = { workspace = true }
+tokio-stream = { workspace = true }
+reqwest = { workspace = true }
+serde_json = { workspace = true }
+uuid = { workspace = true }
+anyhow = { workspace = true }
+clap = { workspace = true }

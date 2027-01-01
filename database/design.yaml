@@ -1,0 +1,75 @@
+# Kata — dbd project
+#
+# The schema is authored HERE as PostgreSQL DDL (source of truth) and applied to
+# two targets:
+#
+#   • Cloud  — Supabase / PostgreSQL  (`dbd apply`)
+#   • Local  — SQLite                 (`dbd emit --dialect sqlite`)
+#
+# Every user-owned table carries the sync columns defined in
+# docs/prd/08-schema.md (id, user_id, created_at, updated_at, sync_version,
+# is_deleted). DDL is written as full `create table` statements (no alters).
+
+project:
+  name: kata
+  version: 1
+
+source:
+  dialect: postgresql
+
+target:
+  supabase:
+    url: $DATABASE_URL
+    grants:
+      config:
+        anon: [select]
+        authenticated: [select, insert, update, delete]
+        service_role: [select, insert, update, delete]
+      content:
+        anon: [select]
+        authenticated: [select, insert, update, delete]
+        service_role: [select, insert, update, delete]
+      tracking:
+        authenticated: [select, insert, update, delete]
+        service_role: [select, insert, update, delete]
+      catalog:
+        anon: [select]
+        authenticated: [select, insert, update, delete]
+        service_role: [select, insert, update, delete]
+      user_data:
+        authenticated: [select, insert, update, delete]
+        service_role: [select, insert, update, delete]
+      ai:
+        authenticated: [select, insert, update, delete]
+        service_role: [select, insert, update, delete]
+      staging:
+        authenticated: [select, insert, update, delete]
+        service_role: [select, insert, update, delete]
+    extensions:
+      - name: uuid-ossp
+        schema: extensions
+      - name: pgcrypto
+        schema: extensions
+      - name: vector
+        schema: extensions
+
+schemas:
+  - extensions
+  - config
+  - content
+  - tracking
+  - catalog
+  - user_data
+  - ai
+  - staging
+
+import:
+  staging: [staging]
+
+dbml:
+  exclude:
+    schemas:
+      - extensions
+      - staging
+
+ignore: []

@@ -1,7 +1,62 @@
+# ── Rust ────────────────────────────────────────────────────────────────────
+**/target/
+
+# ── Node / Bun ──────────────────────────────────────────────────────────────
 node_modules/
+.pnpm-store/
+bun.lockb
+*.tsbuildinfo
+
+# ── Build output ────────────────────────────────────────────────────────────
+dist/
 build/
+out/
 .svelte-kit/
+apps/*/build/
+
+# ── Environment ─────────────────────────────────────────────────────────────
 .env
 .env.*
 !.env.example
+database/.env.local
+
+# ── Local databases ─────────────────────────────────────────────────────────
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.db
+
+# ── OS / IDE ────────────────────────────────────────────────────────────────
 .DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# ── Local agent settings ────────────────────────────────────────────────────
+.claude/settings.local.json
+
+# ── Logs / test / coverage ──────────────────────────────────────────────────
+*.log
+coverage/
+test-results/
+playwright-report/
+playwright/.auth/
+.fixtures/
+
+# ── Media / imports (never commit user or third-party content) ───────────────
+/media/
+/imports/
+/samples/
+
+# Design-canvas working folder (raw uploads + third-party PDFs — never commit)
+docs/mockups/uploads/
+
+
+# Local dbd seed conversions from personal spreadsheets (~/Downloads, ~/Fitness)
+# — local-only, never commit personal data
+local-seeds/
+
+# Swift package build output + daemon local catalog
+apps/tv/.build/
+catalog.local.json

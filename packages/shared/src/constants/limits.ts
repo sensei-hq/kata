@@ -1,0 +1,10 @@
+export const GRACE_PERIOD_DAYS = 7
+export const MAX_CLIENT_SLOTS_DEFAULT = 10
+export const SYNC_POLL_INTERVAL_MS = 15 * 60 * 1000 // 15 minutes
+export const MAX_HEART_RATE_SAMPLES = 700 // ~5s intervals for 1 hour
+export const ENERGY_LEVEL_MIN = 1
+export const ENERGY_LEVEL_MAX = 5
+export const MOOD_MIN = 1
+export const MOOD_MAX = 5
+export const FOCUS_QUALITY_MIN = 1
+export const FOCUS_QUALITY_MAX = 5

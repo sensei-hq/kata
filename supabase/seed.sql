@@ -1,0 +1,3 @@
+-- Kata local seed placeholder: dummy auth users (Shao/Lin) are created
+-- by seed-users.mjs via the Admin API (auth.users must not be seeded
+-- by raw SQL). Contributed catalog rows land here as import matures.

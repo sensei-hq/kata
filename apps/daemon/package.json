@@ -1,0 +1,14 @@
+{
+  "name": "@kata/daemon",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Kata local daemon: scans the fitness folder into a local media catalog for the TV/companion shells.",
+  "bin": {
+    "kata-daemon": "src/index.ts"
+  },
+  "scripts": {
+    "check": "bun build src/index.ts --outdir /tmp/kata-daemon-check >/dev/null && echo daemon-ok",
+    "scan": "bun run src/index.ts"
+  }
+}

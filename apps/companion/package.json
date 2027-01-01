@@ -1,0 +1,22 @@
+{
+  "name": "@kata/companion",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Kata companion phone wrapper (Capacitor): PWA core + native health/camera/scale bridges.",
+  "scripts": {
+    "check": "bun build src/bridge.ts --outdir /tmp/kata-companion-check >/dev/null && echo companion-bridge-ok",
+    "sync": "cap sync",
+    "open:ios": "cap open ios",
+    "open:android": "cap open android"
+  },
+  "dependencies": {
+    "@capacitor/core": "^7.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/cli": "^7.0.0",
+    "@capacitor/ios": "^7.0.0",
+    "typescript": "^5.9.2"
+  }
+}

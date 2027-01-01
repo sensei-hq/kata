@@ -1,0 +1,15 @@
+[package]
+name = "kata-core"
+description = "Kata shared core: domain and wire types (StateEvent/TaskEvent), daemon discovery"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+uuid = { workspace = true }

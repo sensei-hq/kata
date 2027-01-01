@@ -1,0 +1,77 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/kata-core",
+    "crates/kata-db",
+    "crates/kata-import",
+    "crates/kata-server",
+    "crates/media-scan",
+    "crates/kata-cli",
+    # "apps/desktop/src-tauri",  # added when the desktop app is scaffolded
+]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/sensei-hq/kata"
+
+[workspace.dependencies]
+# async / server
+tokio = { version = "1", features = ["full"] }
+axum = "0.8"
+tower = "0.5"
+tower-http = { version = "0.6", features = ["cors", "trace"] }
+tokio-stream = { version = "0.1", features = ["sync"] }
+async-trait = "0.1"
+
+# database
+sqlx = { version = "0.8", features = [
+    "runtime-tokio",
+    "tls-rustls",
+    "sqlite",
+    "postgres",
+    "uuid",
+    "chrono",
+    "json",
+] }
+
+# serialization / types
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uuid = { version = "1", features = ["v4", "v5", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+toml = "0.8"
+
+# errors / logging
+thiserror = "2"
+anyhow = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+
+# fs / scan / http / misc
+walkdir = "2"
+notify-debouncer-full = "0.6"
+sha2 = "0.10"
+hex = "0.4"
+csv = "1"
+tempfile = "3"
+clap = { version = "4", features = ["derive", "env"] }
+reqwest = { version = "0.12", features = ["json", "stream"] }
+
+# internal
+kata-core = { path = "crates/kata-core" }
+kata-db = { path = "crates/kata-db" }
+kata-import = { path = "crates/kata-import" }
+media-scan = { path = "crates/media-scan" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"

@@ -86,7 +86,7 @@ test('fresh device pulls profile, plan and tracking after magic-link sign-in', a
       localStorage.setItem('sb-twhnyjdswgpnrozmagkw-auth-token', JSON.stringify(session));
     } catch {}
   }, AUTH_USER_ID);
-  await page.route('**supabase**', async (route) => {
+  await page.route('https://twhnyjdswgpnrozmagkw.supabase.co/**', async (route) => {
     const url = route.request().url();
     const json = (body: unknown, status = 200) =>
       route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
@@ -110,7 +110,7 @@ test('fresh device pulls profile, plan and tracking after magic-link sign-in', a
   await page.goto('/');
 
   // Lands in Today with the desktop plan — no onboarding gate.
-  await expect(page.getByText('Daily 108')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Push-ups, 20 of 108/ })).toBeVisible();
   await expect(page.getByText('Who are you?')).toHaveCount(0);
 
   // Profile materialized locally under the canonical id.

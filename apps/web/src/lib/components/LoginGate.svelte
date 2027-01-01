@@ -13,7 +13,7 @@
   }: {
     profiles: UserProfile[];
     onLogin: (p: UserProfile) => void;
-    onNewEmail: (email: string) => void;
+    onNewEmail: (email: string) => Promise<boolean>;
   } = $props();
 
   let email = $state('');

@@ -26,13 +26,13 @@ export async function requestMagicLink(email: string): Promise<boolean> {
 
 export async function fetchRemoteDisplayName(userId: string): Promise<string | null> {
   if (!supabaseClient) return null;
-  const { data } = await supabaseClient.schema('user_data').from('user_profiles').select('display_name').eq('id', userId).maybeSingle();
+  const { data } = await supabaseClient.schema('user_data').from('user_profiles').select('display_name').eq('user_id', userId).maybeSingle();
   return (data?.display_name as string | null | undefined) ?? null;
 }
 
 export async function upsertRemoteDisplayName(userId: string, name: string): Promise<boolean> {
   if (!supabaseClient) return false;
-  const { error } = await supabaseClient.schema('user_data').from('user_profiles').upsert({ id: userId, display_name: name }, { onConflict: 'id' });
+  const { error } = await supabaseClient.schema('user_data').from('user_profiles').upsert({ user_id: userId, display_name: name }, { onConflict: 'user_id' });
   return !error;
 }
 
@@ -81,7 +81,7 @@ export interface RemoteProfileRow {
 
 export async function fetchRemoteProfile(userId: string): Promise<RemoteProfileRow | null> {
   if (!supabaseClient) return null;
-  const { data } = await supabaseClient.schema('user_data').from('user_profiles').select('display_name,gender,height_cm,age_range').eq('id', userId).maybeSingle();
+  const { data } = await supabaseClient.schema('user_data').from('user_profiles').select('display_name,gender,height_cm,age_range').eq('user_id', userId).maybeSingle();
   return (data as RemoteProfileRow | null) ?? null;
 }
 
@@ -90,7 +90,7 @@ export async function upsertRemoteProfile(
   row: { display_name: string; gender: string; height_cm: number; age_range: string; measurement_unit: string }
 ): Promise<boolean> {
   if (!supabaseClient) return false;
-  const { error } = await supabaseClient.schema('user_data').from('user_profiles').upsert({ id: userId, ...row }, { onConflict: 'id' });
+  const { error } = await supabaseClient.schema('user_data').from('user_profiles').upsert({ user_id: userId, ...row }, { onConflict: 'user_id' });
   return !error;
 }
 

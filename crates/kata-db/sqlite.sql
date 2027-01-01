@@ -20,6 +20,7 @@ CREATE TABLE "config_settings" (
   "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   "updated_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY ("id")
+  -- dbd: config.settings was a foreign key (user_id) to `auth.users` — emitted as no foreign key; `auth.users` is not in the emitted script (outside the scope, or not part of the project); a key to a table that is not there would fail the script, so it is left out — add it once the parent exists
 );
 
 -- dbd: content.programs was the comment `Named fitness programs grouping workouts (PRD §2.2, R-2-1). origin = import provenance (kind + detail). catalog_program_id FK lands with the catalog schema (Phase 3).` — emitted as nothing; SQLite keeps no comment on a table
@@ -49,6 +50,7 @@ CREATE TABLE "content_programs" (
   "sync_version" INTEGER NOT NULL DEFAULT 0,
   "is_deleted" INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY ("id"),
+  -- dbd: content.programs was a foreign key (user_id) to `auth.users` — emitted as no foreign key; `auth.users` is not in the emitted script (outside the scope, or not part of the project); a key to a table that is not there would fail the script, so it is left out — add it once the parent exists
   -- dbd: content.programs was a CHECK expression in PostgreSQL SQL (`difficulty IN ('beginner', 'intermediate', 'advanced', 'expert')`) — emitted as the same check in SQLite's SQL; dbd wrote it again from PostgreSQL's parse tree — table names flattened, functions and operators mapped to SQLite's own — but the engines differ even where the SQL reads the same: LIKE ignores ASCII case, upper() and lower() change ASCII letters only, and values compare by column affinity — so the results are worth checking by hand
   CHECK ("difficulty" IN ('beginner', 'intermediate', 'advanced', 'expert')),
   -- dbd: content.programs was a CHECK expression in PostgreSQL SQL (`source IN ('commercial', 'user_created', 'catalog')`) — emitted as the same check in SQLite's SQL; dbd wrote it again from PostgreSQL's parse tree — table names flattened, functions and operators mapped to SQLite's own — but the engines differ even where the SQL reads the same: LIKE ignores ASCII case, upper() and lower() change ASCII letters only, and values compare by column affinity — so the results are worth checking by hand
@@ -68,12 +70,14 @@ CREATE TABLE "content_routines" (
   "name" TEXT NOT NULL,
   "description" TEXT,
   "routine_type" TEXT NOT NULL DEFAULT 'custom',
-  "estimated_duration_min" INTEGER,
+  -- dbd: `estimated_duration` was `interval` — emitted as TEXT; SQLite has no interval type, so it is stored as its text form — adding it to a date, or comparing two of them, no longer works
+  "estimated_duration" TEXT,
   "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   "updated_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   "sync_version" INTEGER NOT NULL DEFAULT 0,
   "is_deleted" INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY ("id"),
+  -- dbd: content.routines was a foreign key (user_id) to `auth.users` — emitted as no foreign key; `auth.users` is not in the emitted script (outside the scope, or not part of the project); a key to a table that is not there would fail the script, so it is left out — add it once the parent exists
   -- dbd: content.routines was a CHECK expression in PostgreSQL SQL (`routine_type IN ('warmup', 'main', 'cooldown', 'custom')`) — emitted as the same check in SQLite's SQL; dbd wrote it again from PostgreSQL's parse tree — table names flattened, functions and operators mapped to SQLite's own — but the engines differ even where the SQL reads the same: LIKE ignores ASCII case, upper() and lower() change ASCII letters only, and values compare by column affinity — so the results are worth checking by hand
   CHECK ("routine_type" IN ('warmup', 'main', 'cooldown', 'custom'))
 );
@@ -172,7 +176,8 @@ CREATE TABLE "staging_workouts" (
   "program_id" TEXT NOT NULL,
   "name" TEXT NOT NULL,
   "description" TEXT,
-  "duration_minutes" INTEGER,
+  -- dbd: `duration` was `interval` — emitted as TEXT; SQLite has no interval type, so it is stored as its text form — adding it to a date, or comparing two of them, no longer works
+  "duration" TEXT,
   "workout_type" TEXT,
   -- dbd: `muscle_groups` was `jsonb` — emitted as TEXT; SQLite stores JSON as text; the engine will not validate it
   "muscle_groups" TEXT NOT NULL DEFAULT '[]',
@@ -181,7 +186,8 @@ CREATE TABLE "staging_workouts" (
   "equipment_needed" TEXT NOT NULL DEFAULT '[]',
   "kind" TEXT NOT NULL DEFAULT 'video',
   "calories_estimate" INTEGER,
-  "cooldown_minutes" INTEGER,
+  -- dbd: `cooldown` was `interval` — emitted as TEXT; SQLite has no interval type, so it is stored as its text form — adding it to a date, or comparing two of them, no longer works
+  "cooldown" TEXT,
   -- dbd: `tags` was `jsonb` — emitted as TEXT; SQLite stores JSON as text; the engine will not validate it
   "tags" TEXT NOT NULL DEFAULT '[]',
   -- dbd: `catalog_workout_id` was `uuid` — emitted as TEXT; SQLite has no UUID type
@@ -211,6 +217,7 @@ CREATE TABLE "tracking_assessments" (
   "sync_version" INTEGER NOT NULL DEFAULT 0,
   "is_deleted" INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY ("id")
+  -- dbd: tracking.assessments was a foreign key (user_id) to `auth.users` — emitted as no foreign key; `auth.users` is not in the emitted script (outside the scope, or not part of the project); a key to a table that is not there would fail the script, so it is left out — add it once the parent exists
 );
 
 CREATE INDEX "idx_assessments_user_id" ON "tracking_assessments" ("user_id");
@@ -224,10 +231,14 @@ CREATE TABLE "tracking_breathing_patterns" (
   -- dbd: `user_id` was `uuid` — emitted as TEXT; SQLite has no UUID type
   "user_id" TEXT NOT NULL,
   "name" TEXT NOT NULL,
-  "inhale_sec" INTEGER NOT NULL,
-  "hold_in_sec" INTEGER NOT NULL DEFAULT 0,
-  "exhale_sec" INTEGER NOT NULL,
-  "hold_out_sec" INTEGER NOT NULL DEFAULT 0,
+  -- dbd: `inhale` was `interval` — emitted as TEXT; SQLite has no interval type, so it is stored as its text form — adding it to a date, or comparing two of them, no longer works
+  "inhale" TEXT NOT NULL,
+  -- dbd: `hold_in` was `interval` — emitted as TEXT; SQLite has no interval type, so it is stored as its text form — adding it to a date, or comparing two of them, no longer works
+  "hold_in" TEXT NOT NULL DEFAULT '0 seconds',
+  -- dbd: `exhale` was `interval` — emitted as TEXT; SQLite has no interval type, so it is stored as its text form — adding it to a date, or comparing two of them, no longer works
+  "exhale" TEXT NOT NULL,
+  -- dbd: `hold_out` was `interval` — emitted as TEXT; SQLite has no interval type, so it is stored as its text form — adding it to a date, or comparing two of them, no longer works
+  "hold_out" TEXT NOT NULL DEFAULT '0 seconds',
   "rounds" INTEGER NOT NULL DEFAULT 0,
   "notes" TEXT,
   "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -235,6 +246,7 @@ CREATE TABLE "tracking_breathing_patterns" (
   "sync_version" INTEGER NOT NULL DEFAULT 0,
   "is_deleted" INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY ("id")
+  -- dbd: tracking.breathing_patterns was a foreign key (user_id) to `auth.users` — emitted as no foreign key; `auth.users` is not in the emitted script (outside the scope, or not part of the project); a key to a table that is not there would fail the script, so it is left out — add it once the parent exists
 );
 
 CREATE INDEX "idx_breathing_patterns_user_id" ON "tracking_breathing_patterns" ("user_id");
@@ -256,6 +268,7 @@ CREATE TABLE "tracking_deviation_logs" (
   "sync_version" INTEGER NOT NULL DEFAULT 0,
   "is_deleted" INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY ("id")
+  -- dbd: tracking.deviation_logs was a foreign key (user_id) to `auth.users` — emitted as no foreign key; `auth.users` is not in the emitted script (outside the scope, or not part of the project); a key to a table that is not there would fail the script, so it is left out — add it once the parent exists
 );
 
 CREATE INDEX "idx_deviation_logs_user_id" ON "tracking_deviation_logs" ("user_id");
@@ -287,6 +300,7 @@ CREATE TABLE "tracking_import_batches" (
   "sync_version" INTEGER NOT NULL DEFAULT 0,
   "is_deleted" INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY ("id"),
+  -- dbd: tracking.import_batches was a foreign key (user_id) to `auth.users` — emitted as no foreign key; `auth.users` is not in the emitted script (outside the scope, or not part of the project); a key to a table that is not there would fail the script, so it is left out — add it once the parent exists
   -- dbd: tracking.import_batches was a CHECK expression in PostgreSQL SQL (`source_kind IN ('folder', 'cloud_url', 'youtube', 'site', 'document', 'spreadsheet', 'csv', 'legacy_tracker', 'health_export', 'catalog', 'manual')`) — emitted as the same check in SQLite's SQL; dbd wrote it again from PostgreSQL's parse tree — table names flattened, functions and operators mapped to SQLite's own — but the engines differ even where the SQL reads the same: LIKE ignores ASCII case, upper() and lower() change ASCII letters only, and values compare by column affinity — so the results are worth checking by hand
   CHECK ("source_kind" IN ('folder', 'cloud_url', 'youtube', 'site', 'document', 'spreadsheet', 'csv', 'legacy_tracker', 'health_export', 'catalog', 'manual')),
   -- dbd: tracking.import_batches was a CHECK expression in PostgreSQL SQL (`status IN ('running', 'completed', 'failed')`) — emitted as the same check in SQLite's SQL; dbd wrote it again from PostgreSQL's parse tree — table names flattened, functions and operators mapped to SQLite's own — but the engines differ even where the SQL reads the same: LIKE ignores ASCII case, upper() and lower() change ASCII letters only, and values compare by column affinity — so the results are worth checking by hand
@@ -318,6 +332,7 @@ CREATE TABLE "tracking_nutrition_targets" (
   "sync_version" INTEGER NOT NULL DEFAULT 0,
   "is_deleted" INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY ("id"),
+  -- dbd: tracking.nutrition_targets was a foreign key (user_id) to `auth.users` — emitted as no foreign key; `auth.users` is not in the emitted script (outside the scope, or not part of the project); a key to a table that is not there would fail the script, so it is left out — add it once the parent exists
   -- dbd: tracking.nutrition_targets was a CHECK expression in PostgreSQL SQL (`target_type IN ('cutting', 'bulking', 'maintenance')`) — emitted as the same check in SQLite's SQL; dbd wrote it again from PostgreSQL's parse tree — table names flattened, functions and operators mapped to SQLite's own — but the engines differ even where the SQL reads the same: LIKE ignores ASCII case, upper() and lower() change ASCII letters only, and values compare by column affinity — so the results are worth checking by hand
   CHECK ("target_type" IN ('cutting', 'bulking', 'maintenance'))
 );
@@ -342,7 +357,8 @@ CREATE TABLE "tracking_recipes" (
   "fiber_per_serving" REAL,
   "calories_per_serving" REAL,
   "servings" INTEGER,
-  "prep_time_minutes" INTEGER,
+  -- dbd: `prep_time` was `interval` — emitted as TEXT; SQLite has no interval type, so it is stored as its text form — adding it to a date, or comparing two of them, no longer works
+  "prep_time" TEXT,
   "prep_notes" TEXT,
   -- dbd: `tags` was `jsonb` — emitted as TEXT; SQLite stores JSON as text; the engine will not validate it
   "tags" TEXT NOT NULL DEFAULT '[]',
@@ -358,6 +374,7 @@ CREATE TABLE "tracking_recipes" (
   "sync_version" INTEGER NOT NULL DEFAULT 0,
   "is_deleted" INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY ("id"),
+  -- dbd: tracking.recipes was a foreign key (user_id) to `auth.users` — emitted as no foreign key; `auth.users` is not in the emitted script (outside the scope, or not part of the project); a key to a table that is not there would fail the script, so it is left out — add it once the parent exists
   -- dbd: tracking.recipes was a CHECK expression in PostgreSQL SQL (`goal_alignment IN ('cutting', 'bulking', 'maintenance', 'recomp')`) — emitted as the same check in SQLite's SQL; dbd wrote it again from PostgreSQL's parse tree — table names flattened, functions and operators mapped to SQLite's own — but the engines differ even where the SQL reads the same: LIKE ignores ASCII case, upper() and lower() change ASCII letters only, and values compare by column affinity — so the results are worth checking by hand
   CHECK ("goal_alignment" IN ('cutting', 'bulking', 'maintenance', 'recomp')),
   -- dbd: tracking.recipes was a CHECK expression in PostgreSQL SQL (`source IN ('personal', 'catalog')`) — emitted as the same check in SQLite's SQL; dbd wrote it again from PostgreSQL's parse tree — table names flattened, functions and operators mapped to SQLite's own — but the engines differ even where the SQL reads the same: LIKE ignores ASCII case, upper() and lower() change ASCII letters only, and values compare by column affinity — so the results are worth checking by hand
@@ -375,8 +392,10 @@ CREATE TABLE "tracking_sleep_logs" (
   -- dbd: `user_id` was `uuid` — emitted as TEXT; SQLite has no UUID type
   "user_id" TEXT NOT NULL,
   "sleep_date" TEXT NOT NULL,
-  "total_duration_min" INTEGER,
-  "time_in_bed_min" INTEGER,
+  -- dbd: `total_duration` was `interval` — emitted as TEXT; SQLite has no interval type, so it is stored as its text form — adding it to a date, or comparing two of them, no longer works
+  "total_duration" TEXT,
+  -- dbd: `time_in_bed` was `interval` — emitted as TEXT; SQLite has no interval type, so it is stored as its text form — adding it to a date, or comparing two of them, no longer works
+  "time_in_bed" TEXT,
   -- dbd: `sleep_stages` was `jsonb` — emitted as TEXT; SQLite stores JSON as text; the engine will not validate it
   "sleep_stages" TEXT,
   "sleep_score" INTEGER,
@@ -389,6 +408,7 @@ CREATE TABLE "tracking_sleep_logs" (
   "sync_version" INTEGER NOT NULL DEFAULT 0,
   "is_deleted" INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY ("id"),
+  -- dbd: tracking.sleep_logs was a foreign key (user_id) to `auth.users` — emitted as no foreign key; `auth.users` is not in the emitted script (outside the scope, or not part of the project); a key to a table that is not there would fail the script, so it is left out — add it once the parent exists
   -- dbd: tracking.sleep_logs was a CHECK expression in PostgreSQL SQL (`source IN ('manual', 'apple_health', 'google_fit')`) — emitted as the same check in SQLite's SQL; dbd wrote it again from PostgreSQL's parse tree — table names flattened, functions and operators mapped to SQLite's own — but the engines differ even where the SQL reads the same: LIKE ignores ASCII case, upper() and lower() change ASCII letters only, and values compare by column affinity — so the results are worth checking by hand
   CHECK ("source" IN ('manual', 'apple_health', 'google_fit'))
 );
@@ -415,6 +435,7 @@ CREATE TABLE "tracking_supplements" (
   "sync_version" INTEGER NOT NULL DEFAULT 0,
   "is_deleted" INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY ("id"),
+  -- dbd: tracking.supplements was a foreign key (user_id) to `auth.users` — emitted as no foreign key; `auth.users` is not in the emitted script (outside the scope, or not part of the project); a key to a table that is not there would fail the script, so it is left out — add it once the parent exists
   -- dbd: tracking.supplements was a CHECK expression in PostgreSQL SQL (`supplement_type IN ('vitamin', 'mineral', 'protein', 'amino_acid', 'pre_workout', 'fat_burner', 'other')`) — emitted as the same check in SQLite's SQL; dbd wrote it again from PostgreSQL's parse tree — table names flattened, functions and operators mapped to SQLite's own — but the engines differ even where the SQL reads the same: LIKE ignores ASCII case, upper() and lower() change ASCII letters only, and values compare by column affinity — so the results are worth checking by hand
   CHECK ("supplement_type" IN ('vitamin', 'mineral', 'protein', 'amino_acid', 'pre_workout', 'fat_burner', 'other')),
   -- dbd: tracking.supplements was a CHECK expression in PostgreSQL SQL (`frequency IN ('daily', 'twice_daily', 'pre_workout', 'post_workout', 'as_needed')`) — emitted as the same check in SQLite's SQL; dbd wrote it again from PostgreSQL's parse tree — table names flattened, functions and operators mapped to SQLite's own — but the engines differ even where the SQL reads the same: LIKE ignores ASCII case, upper() and lower() change ASCII letters only, and values compare by column affinity — so the results are worth checking by hand
@@ -425,38 +446,10 @@ CREATE INDEX "idx_supplements_user_id" ON "tracking_supplements" ("user_id");
 
 CREATE INDEX "idx_supplements_updated_at" ON "tracking_supplements" ("updated_at");
 
--- dbd: user_data.user_profile_local was the comment `Local-only profile singleton — one row per app instance, never synced (PRD §8.2 D). Cloud sync of personal fields requires explicit consent (§8.5).` — emitted as nothing; SQLite keeps no comment on a table
-CREATE TABLE "user_data_user_profile_local" (
-  -- dbd: `id` was `uuid` — emitted as TEXT; SQLite has no UUID type
-  "id" TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))), 2) || '-' || substr('89ab', 1 + (abs(random()) % 4), 1) || substr(lower(hex(randomblob(2))), 2) || '-' || lower(hex(randomblob(6)))),
-  "display_name" TEXT,
-  "date_of_birth" TEXT,
-  "age_range" TEXT,
-  "gender" TEXT,
-  "height_cm" REAL,
-  "weight_kg" REAL,
-  "height_unit" TEXT,
-  "weight_unit" TEXT,
-  "measurement_unit" TEXT,
-  "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  "updated_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY ("id"),
-  -- dbd: user_data.user_profile_local was a CHECK expression in PostgreSQL SQL (`age_range IN ('18-24', '25-34', '35-44', '45-54', '55-64', '65+')`) — emitted as the same check in SQLite's SQL; dbd wrote it again from PostgreSQL's parse tree — table names flattened, functions and operators mapped to SQLite's own — but the engines differ even where the SQL reads the same: LIKE ignores ASCII case, upper() and lower() change ASCII letters only, and values compare by column affinity — so the results are worth checking by hand
-  CHECK ("age_range" IN ('18-24', '25-34', '35-44', '45-54', '55-64', '65+')),
-  -- dbd: user_data.user_profile_local was a CHECK expression in PostgreSQL SQL (`gender IN ('male', 'female', 'other', 'prefer_not_to_say')`) — emitted as the same check in SQLite's SQL; dbd wrote it again from PostgreSQL's parse tree — table names flattened, functions and operators mapped to SQLite's own — but the engines differ even where the SQL reads the same: LIKE ignores ASCII case, upper() and lower() change ASCII letters only, and values compare by column affinity — so the results are worth checking by hand
-  CHECK ("gender" IN ('male', 'female', 'other', 'prefer_not_to_say')),
-  -- dbd: user_data.user_profile_local was a CHECK expression in PostgreSQL SQL (`height_unit IN ('cm', 'ft_in')`) — emitted as the same check in SQLite's SQL; dbd wrote it again from PostgreSQL's parse tree — table names flattened, functions and operators mapped to SQLite's own — but the engines differ even where the SQL reads the same: LIKE ignores ASCII case, upper() and lower() change ASCII letters only, and values compare by column affinity — so the results are worth checking by hand
-  CHECK ("height_unit" IN ('cm', 'ft_in')),
-  -- dbd: user_data.user_profile_local was a CHECK expression in PostgreSQL SQL (`weight_unit IN ('kg', 'lbs')`) — emitted as the same check in SQLite's SQL; dbd wrote it again from PostgreSQL's parse tree — table names flattened, functions and operators mapped to SQLite's own — but the engines differ even where the SQL reads the same: LIKE ignores ASCII case, upper() and lower() change ASCII letters only, and values compare by column affinity — so the results are worth checking by hand
-  CHECK ("weight_unit" IN ('kg', 'lbs')),
-  -- dbd: user_data.user_profile_local was a CHECK expression in PostgreSQL SQL (`measurement_unit IN ('cm', 'inches')`) — emitted as the same check in SQLite's SQL; dbd wrote it again from PostgreSQL's parse tree — table names flattened, functions and operators mapped to SQLite's own — but the engines differ even where the SQL reads the same: LIKE ignores ASCII case, upper() and lower() change ASCII letters only, and values compare by column affinity — so the results are worth checking by hand
-  CHECK ("measurement_unit" IN ('cm', 'inches'))
-);
-
--- dbd: user_data.user_profiles was the comment `Account profile extending auth.users (PRD §8.2 D, R-10-6). id mirrors auth.users.id — FK intentionally omitted (auth schema is Supabase-managed, outside this project). DOB/gender/height/weight are consent-gated, local-only by default.` — emitted as nothing; SQLite keeps no comment on a table
+-- dbd: user_data.user_profiles was the comment `Account profiles — one row per auth user; user_id is the PK/FK (single-key pattern for 1:1 tables, DR-24/25). The single profiles table (former local-only singleton merged in). Consent-gated fields (DOB/gender/height/weight) sync only via explicit profile saves while signed in.` — emitted as nothing; SQLite keeps no comment on a table
 CREATE TABLE "user_data_user_profiles" (
-  -- dbd: `id` was `uuid` — emitted as TEXT; SQLite has no UUID type
-  "id" TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))), 2) || '-' || substr('89ab', 1 + (abs(random()) % 4), 1) || substr(lower(hex(randomblob(2))), 2) || '-' || lower(hex(randomblob(6)))),
+  -- dbd: `user_id` was `uuid` — emitted as TEXT; SQLite has no UUID type
+  "user_id" TEXT NOT NULL,
   "display_name" TEXT,
   "user_category" TEXT NOT NULL DEFAULT 'individual',
   "avatar_url" TEXT,
@@ -470,7 +463,10 @@ CREATE TABLE "user_data_user_profiles" (
   "measurement_unit" TEXT,
   "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   "updated_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY ("id"),
+  "sync_version" INTEGER NOT NULL DEFAULT 0,
+  "is_deleted" INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY ("user_id"),
+  -- dbd: user_data.user_profiles was a foreign key (user_id) to `auth.users` — emitted as no foreign key; `auth.users` is not in the emitted script (outside the scope, or not part of the project); a key to a table that is not there would fail the script, so it is left out — add it once the parent exists
   -- dbd: user_data.user_profiles was a CHECK expression in PostgreSQL SQL (`user_category IN ('individual', 'trainer')`) — emitted as the same check in SQLite's SQL; dbd wrote it again from PostgreSQL's parse tree — table names flattened, functions and operators mapped to SQLite's own — but the engines differ even where the SQL reads the same: LIKE ignores ASCII case, upper() and lower() change ASCII letters only, and values compare by column affinity — so the results are worth checking by hand
   CHECK ("user_category" IN ('individual', 'trainer')),
   -- dbd: user_data.user_profiles was a CHECK expression in PostgreSQL SQL (`age_range IN ('18-24', '25-34', '35-44', '45-54', '55-64', '65+')`) — emitted as the same check in SQLite's SQL; dbd wrote it again from PostgreSQL's parse tree — table names flattened, functions and operators mapped to SQLite's own — but the engines differ even where the SQL reads the same: LIKE ignores ASCII case, upper() and lower() change ASCII letters only, and values compare by column affinity — so the results are worth checking by hand
@@ -483,6 +479,22 @@ CREATE TABLE "user_data_user_profiles" (
   CHECK ("weight_unit" IN ('kg', 'lbs')),
   -- dbd: user_data.user_profiles was a CHECK expression in PostgreSQL SQL (`measurement_unit IN ('cm', 'inches')`) — emitted as the same check in SQLite's SQL; dbd wrote it again from PostgreSQL's parse tree — table names flattened, functions and operators mapped to SQLite's own — but the engines differ even where the SQL reads the same: LIKE ignores ASCII case, upper() and lower() change ASCII letters only, and values compare by column affinity — so the results are worth checking by hand
   CHECK ("measurement_unit" IN ('cm', 'inches'))
+);
+
+-- dbd: user_data.user_sync_docs was the comment `Per-user sync documents for the local-first PWA (profile, plan, sessions, weights, fit check-ins, exercise state). Composite PK (user_id, doc_key) — single-key pattern, no surrogate (DR-23/25); doc is the IDB payload verbatim, client_updated_at drives last-writer-wins merge. Typed tracking tables remain the long-term reporting shape.` — emitted as nothing; SQLite keeps no comment on a table
+CREATE TABLE "user_data_user_sync_docs" (
+  -- dbd: `user_id` was `uuid` — emitted as TEXT; SQLite has no UUID type
+  "user_id" TEXT NOT NULL,
+  "doc_key" TEXT NOT NULL,
+  -- dbd: `doc` was `jsonb` — emitted as TEXT; SQLite stores JSON as text; the engine will not validate it
+  "doc" TEXT NOT NULL,
+  "client_updated_at" TEXT NOT NULL,
+  "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updated_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "sync_version" INTEGER NOT NULL DEFAULT 0,
+  "is_deleted" INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY ("user_id", "doc_key")
+  -- dbd: user_data.user_sync_docs was a foreign key (user_id) to `auth.users` — emitted as no foreign key; `auth.users` is not in the emitted script (outside the scope, or not part of the project); a key to a table that is not there would fail the script, so it is left out — add it once the parent exists
 );
 
 -- dbd: content.calendars was the comment `Day-by-day schedules: "what do I do today" (PRD §2.6). origin: builtin (shipped with program) | extracted (OCR/PDF) | searched (web) | hand (user-built) | catalog (adopted).` — emitted as nothing; SQLite keeps no comment on a table
@@ -502,6 +514,7 @@ CREATE TABLE "content_calendars" (
   "sync_version" INTEGER NOT NULL DEFAULT 0,
   "is_deleted" INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY ("id"),
+  -- dbd: content.calendars was a foreign key (user_id) to `auth.users` — emitted as no foreign key; `auth.users` is not in the emitted script (outside the scope, or not part of the project); a key to a table that is not there would fail the script, so it is left out — add it once the parent exists
   FOREIGN KEY ("program_id") REFERENCES "content_programs" ("id"),
   -- dbd: content.calendars was a CHECK expression in PostgreSQL SQL (`origin IN ('builtin', 'extracted', 'searched', 'hand', 'catalog')`) — emitted as the same check in SQLite's SQL; dbd wrote it again from PostgreSQL's parse tree — table names flattened, functions and operators mapped to SQLite's own — but the engines differ even where the SQL reads the same: LIKE ignores ASCII case, upper() and lower() change ASCII letters only, and values compare by column affinity — so the results are worth checking by hand
   CHECK ("origin" IN ('builtin', 'extracted', 'searched', 'hand', 'catalog'))
@@ -529,7 +542,8 @@ CREATE TABLE "content_media_references" (
   "platform" TEXT,
   "access_note" TEXT,
   "title" TEXT,
-  "duration_sec" INTEGER,
+  -- dbd: `duration` was `interval` — emitted as TEXT; SQLite has no interval type, so it is stored as its text form — adding it to a date, or comparing two of them, no longer works
+  "duration" TEXT,
   "thumbnail_url" TEXT,
   "storage_url" TEXT,
   "fetched_at" TEXT,
@@ -538,6 +552,7 @@ CREATE TABLE "content_media_references" (
   "sync_version" INTEGER NOT NULL DEFAULT 0,
   "is_deleted" INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY ("id"),
+  -- dbd: content.media_references was a foreign key (user_id) to `auth.users` — emitted as no foreign key; `auth.users` is not in the emitted script (outside the scope, or not part of the project); a key to a table that is not there would fail the script, so it is left out — add it once the parent exists
   FOREIGN KEY ("storage_device_id") REFERENCES "content_storage_devices" ("id"),
   -- dbd: content.media_references was a CHECK expression in PostgreSQL SQL (`media_type IN ('local_file', 'streaming_url', 'cloud_url', 'site_embed', 'embedded')`) — emitted as the same check in SQLite's SQL; dbd wrote it again from PostgreSQL's parse tree — table names flattened, functions and operators mapped to SQLite's own — but the engines differ even where the SQL reads the same: LIKE ignores ASCII case, upper() and lower() change ASCII letters only, and values compare by column affinity — so the results are worth checking by hand
   CHECK ("media_type" IN ('local_file', 'streaming_url', 'cloud_url', 'site_embed', 'embedded'))
@@ -559,7 +574,8 @@ CREATE TABLE "content_workouts" (
   "program_id" TEXT,
   "name" TEXT NOT NULL,
   "description" TEXT,
-  "duration_minutes" INTEGER,
+  -- dbd: `duration` was `interval` — emitted as TEXT; SQLite has no interval type, so it is stored as its text form — adding it to a date, or comparing two of them, no longer works
+  "duration" TEXT,
   "workout_type" TEXT,
   -- dbd: `muscle_groups` was `jsonb` — emitted as TEXT; SQLite stores JSON as text; the engine will not validate it
   "muscle_groups" TEXT NOT NULL DEFAULT '[]',
@@ -568,7 +584,8 @@ CREATE TABLE "content_workouts" (
   "equipment_needed" TEXT NOT NULL DEFAULT '[]',
   "kind" TEXT NOT NULL DEFAULT 'video',
   "calories_estimate" INTEGER,
-  "cooldown_minutes" INTEGER,
+  -- dbd: `cooldown` was `interval` — emitted as TEXT; SQLite has no interval type, so it is stored as its text form — adding it to a date, or comparing two of them, no longer works
+  "cooldown" TEXT,
   -- dbd: `tags` was `jsonb` — emitted as TEXT; SQLite stores JSON as text; the engine will not validate it
   "tags" TEXT NOT NULL DEFAULT '[]',
   -- dbd: `catalog_workout_id` was `uuid` — emitted as TEXT; SQLite has no UUID type
@@ -579,6 +596,7 @@ CREATE TABLE "content_workouts" (
   "sync_version" INTEGER NOT NULL DEFAULT 0,
   "is_deleted" INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY ("id"),
+  -- dbd: content.workouts was a foreign key (user_id) to `auth.users` — emitted as no foreign key; `auth.users` is not in the emitted script (outside the scope, or not part of the project); a key to a table that is not there would fail the script, so it is left out — add it once the parent exists
   FOREIGN KEY ("program_id") REFERENCES "content_programs" ("id"),
   -- dbd: content.workouts was a CHECK expression in PostgreSQL SQL (`workout_type IN ('strength', 'hiit', 'cardio', 'yoga', 'pilates', 'flexibility', 'recovery', 'combat', 'dance', 'balance', 'steps', 'other')`) — emitted as the same check in SQLite's SQL; dbd wrote it again from PostgreSQL's parse tree — table names flattened, functions and operators mapped to SQLite's own — but the engines differ even where the SQL reads the same: LIKE ignores ASCII case, upper() and lower() change ASCII letters only, and values compare by column affinity — so the results are worth checking by hand
   CHECK ("workout_type" IN ('strength', 'hiit', 'cardio', 'yoga', 'pilates', 'flexibility', 'recovery', 'combat', 'dance', 'balance', 'steps', 'other')),
@@ -612,6 +630,7 @@ CREATE TABLE "tracking_assessment_results" (
   "is_deleted" INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY ("id"),
   FOREIGN KEY ("assessment_id") REFERENCES "tracking_assessments" ("id")
+  -- dbd: tracking.assessment_results was a foreign key (user_id) to `auth.users` — emitted as no foreign key; `auth.users` is not in the emitted script (outside the scope, or not part of the project); a key to a table that is not there would fail the script, so it is left out — add it once the parent exists
 );
 
 CREATE INDEX "idx_assessment_results_user_id" ON "tracking_assessment_results" ("user_id");
@@ -658,6 +677,7 @@ CREATE TABLE "tracking_body_measurements" (
   "sync_version" INTEGER NOT NULL DEFAULT 0,
   "is_deleted" INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY ("id"),
+  -- dbd: tracking.body_measurements was a foreign key (user_id) to `auth.users` — emitted as no foreign key; `auth.users` is not in the emitted script (outside the scope, or not part of the project); a key to a table that is not there would fail the script, so it is left out — add it once the parent exists
   FOREIGN KEY ("import_batch_id") REFERENCES "tracking_import_batches" ("id"),
   -- dbd: tracking.body_measurements was a CHECK expression in PostgreSQL SQL (`weight_unit IN ('kg', 'lbs')`) — emitted as the same check in SQLite's SQL; dbd wrote it again from PostgreSQL's parse tree — table names flattened, functions and operators mapped to SQLite's own — but the engines differ even where the SQL reads the same: LIKE ignores ASCII case, upper() and lower() change ASCII letters only, and values compare by column affinity — so the results are worth checking by hand
   CHECK ("weight_unit" IN ('kg', 'lbs')),
@@ -699,6 +719,7 @@ CREATE TABLE "tracking_meal_logs" (
   "sync_version" INTEGER NOT NULL DEFAULT 0,
   "is_deleted" INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY ("id"),
+  -- dbd: tracking.meal_logs was a foreign key (user_id) to `auth.users` — emitted as no foreign key; `auth.users` is not in the emitted script (outside the scope, or not part of the project); a key to a table that is not there would fail the script, so it is left out — add it once the parent exists
   FOREIGN KEY ("recipe_id") REFERENCES "tracking_recipes" ("id"),
   FOREIGN KEY ("import_batch_id") REFERENCES "tracking_import_batches" ("id")
 );
@@ -726,6 +747,7 @@ CREATE TABLE "tracking_supplement_logs" (
   "sync_version" INTEGER NOT NULL DEFAULT 0,
   "is_deleted" INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY ("id"),
+  -- dbd: tracking.supplement_logs was a foreign key (user_id) to `auth.users` — emitted as no foreign key; `auth.users` is not in the emitted script (outside the scope, or not part of the project); a key to a table that is not there would fail the script, so it is left out — add it once the parent exists
   FOREIGN KEY ("supplement_id") REFERENCES "tracking_supplements" ("id")
 );
 
@@ -773,7 +795,8 @@ CREATE TABLE "content_exercises" (
   "equipment_needed" TEXT NOT NULL DEFAULT '[]',
   "default_sets" INTEGER,
   "default_reps" INTEGER,
-  "default_duration_sec" INTEGER,
+  -- dbd: `default_duration` was `interval` — emitted as TEXT; SQLite has no interval type, so it is stored as its text form — adding it to a date, or comparing two of them, no longer works
+  "default_duration" TEXT,
   "default_rest_sec" INTEGER,
   -- dbd: `media_ref_id` was `uuid` — emitted as TEXT; SQLite has no UUID type
   "media_ref_id" TEXT,
@@ -784,6 +807,7 @@ CREATE TABLE "content_exercises" (
   "sync_version" INTEGER NOT NULL DEFAULT 0,
   "is_deleted" INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY ("id"),
+  -- dbd: content.exercises was a foreign key (user_id) to `auth.users` — emitted as no foreign key; `auth.users` is not in the emitted script (outside the scope, or not part of the project); a key to a table that is not there would fail the script, so it is left out — add it once the parent exists
   FOREIGN KEY ("media_ref_id") REFERENCES "content_media_references" ("id"),
   -- dbd: content.exercises was a CHECK expression in PostgreSQL SQL (`exercise_type IN ('strength', 'cardio', 'stretch', 'mobility', 'balance', 'other')`) — emitted as the same check in SQLite's SQL; dbd wrote it again from PostgreSQL's parse tree — table names flattened, functions and operators mapped to SQLite's own — but the engines differ even where the SQL reads the same: LIKE ignores ASCII case, upper() and lower() change ASCII letters only, and values compare by column affinity — so the results are worth checking by hand
   CHECK ("exercise_type" IN ('strength', 'cardio', 'stretch', 'mobility', 'balance', 'other'))
@@ -812,6 +836,7 @@ CREATE TABLE "content_media_timelines" (
   "sync_version" INTEGER NOT NULL DEFAULT 0,
   "is_deleted" INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY ("id"),
+  -- dbd: content.media_timelines was a foreign key (user_id) to `auth.users` — emitted as no foreign key; `auth.users` is not in the emitted script (outside the scope, or not part of the project); a key to a table that is not there would fail the script, so it is left out — add it once the parent exists
   FOREIGN KEY ("media_ref_id") REFERENCES "content_media_references" ("id"),
   -- dbd: content.media_timelines was a CHECK expression in PostgreSQL SQL (`status IN ('auto', 'user_corrected')`) — emitted as the same check in SQLite's SQL; dbd wrote it again from PostgreSQL's parse tree — table names flattened, functions and operators mapped to SQLite's own — but the engines differ even where the SQL reads the same: LIKE ignores ASCII case, upper() and lower() change ASCII letters only, and values compare by column affinity — so the results are worth checking by hand
   CHECK ("status" IN ('auto', 'user_corrected'))
@@ -846,6 +871,7 @@ CREATE TABLE "content_supporting_content" (
   "sync_version" INTEGER NOT NULL DEFAULT 0,
   "is_deleted" INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY ("id"),
+  -- dbd: content.supporting_content was a foreign key (user_id) to `auth.users` — emitted as no foreign key; `auth.users` is not in the emitted script (outside the scope, or not part of the project); a key to a table that is not there would fail the script, so it is left out — add it once the parent exists
   FOREIGN KEY ("program_id") REFERENCES "content_programs" ("id"),
   FOREIGN KEY ("workout_id") REFERENCES "content_workouts" ("id"),
   FOREIGN KEY ("media_ref_id") REFERENCES "content_media_references" ("id"),
@@ -876,6 +902,7 @@ CREATE TABLE "content_workout_aliases" (
   "sync_version" INTEGER NOT NULL DEFAULT 0,
   "is_deleted" INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY ("id"),
+  -- dbd: content.workout_aliases was a foreign key (user_id) to `auth.users` — emitted as no foreign key; `auth.users` is not in the emitted script (outside the scope, or not part of the project); a key to a table that is not there would fail the script, so it is left out — add it once the parent exists
   FOREIGN KEY ("workout_id") REFERENCES "content_workouts" ("id"),
   -- dbd: content.workout_aliases was a CHECK expression in PostgreSQL SQL (`source IN ('user', 'import', 'catalog')`) — emitted as the same check in SQLite's SQL; dbd wrote it again from PostgreSQL's parse tree — table names flattened, functions and operators mapped to SQLite's own — but the engines differ even where the SQL reads the same: LIKE ignores ASCII case, upper() and lower() change ASCII letters only, and values compare by column affinity — so the results are worth checking by hand
   CHECK ("source" IN ('user', 'import', 'catalog'))
@@ -896,11 +923,15 @@ CREATE TABLE "content_workout_media" (
   -- dbd: `media_ref_id` was `uuid` — emitted as TEXT; SQLite has no UUID type
   "media_ref_id" TEXT NOT NULL,
   "has_warmup" INTEGER NOT NULL DEFAULT 0,
-  "warmup_start_sec" INTEGER,
-  "warmup_end_sec" INTEGER,
+  -- dbd: `warmup_start` was `interval` — emitted as TEXT; SQLite has no interval type, so it is stored as its text form — adding it to a date, or comparing two of them, no longer works
+  "warmup_start" TEXT,
+  -- dbd: `warmup_end` was `interval` — emitted as TEXT; SQLite has no interval type, so it is stored as its text form — adding it to a date, or comparing two of them, no longer works
+  "warmup_end" TEXT,
   "has_cooldown" INTEGER NOT NULL DEFAULT 0,
-  "cooldown_start_sec" INTEGER,
-  "cooldown_end_sec" INTEGER,
+  -- dbd: `cooldown_start` was `interval` — emitted as TEXT; SQLite has no interval type, so it is stored as its text form — adding it to a date, or comparing two of them, no longer works
+  "cooldown_start" TEXT,
+  -- dbd: `cooldown_end` was `interval` — emitted as TEXT; SQLite has no interval type, so it is stored as its text form — adding it to a date, or comparing two of them, no longer works
+  "cooldown_end" TEXT,
   PRIMARY KEY ("id"),
   UNIQUE ("workout_id"),
   FOREIGN KEY ("workout_id") REFERENCES "content_workouts" ("id"),
@@ -936,7 +967,8 @@ CREATE TABLE "tracking_meditation_sessions" (
   "logged_at" TEXT NOT NULL,
   "session_type" TEXT,
   "technique" TEXT,
-  "duration_minutes" INTEGER,
+  -- dbd: `duration` was `interval` — emitted as TEXT; SQLite has no interval type, so it is stored as its text form — adding it to a date, or comparing two of them, no longer works
+  "duration" TEXT,
   -- dbd: `media_ref_id` was `uuid` — emitted as TEXT; SQLite has no UUID type
   "media_ref_id" TEXT,
   -- dbd: `breathing_pattern` was `jsonb` — emitted as TEXT; SQLite stores JSON as text; the engine will not validate it
@@ -954,6 +986,7 @@ CREATE TABLE "tracking_meditation_sessions" (
   "sync_version" INTEGER NOT NULL DEFAULT 0,
   "is_deleted" INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY ("id"),
+  -- dbd: tracking.meditation_sessions was a foreign key (user_id) to `auth.users` — emitted as no foreign key; `auth.users` is not in the emitted script (outside the scope, or not part of the project); a key to a table that is not there would fail the script, so it is left out — add it once the parent exists
   FOREIGN KEY ("media_ref_id") REFERENCES "content_media_references" ("id"),
   -- dbd: tracking.meditation_sessions was a CHECK expression in PostgreSQL SQL (`session_type IN ('timed', 'guided', 'breathing', 'body_scan', 'walking')`) — emitted as the same check in SQLite's SQL; dbd wrote it again from PostgreSQL's parse tree — table names flattened, functions and operators mapped to SQLite's own — but the engines differ even where the SQL reads the same: LIKE ignores ASCII case, upper() and lower() change ASCII letters only, and values compare by column affinity — so the results are worth checking by hand
   CHECK ("session_type" IN ('timed', 'guided', 'breathing', 'body_scan', 'walking')),
@@ -994,6 +1027,7 @@ CREATE TABLE "tracking_progress_photos" (
   "sync_version" INTEGER NOT NULL DEFAULT 0,
   "is_deleted" INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY ("id"),
+  -- dbd: tracking.progress_photos was a foreign key (user_id) to `auth.users` — emitted as no foreign key; `auth.users` is not in the emitted script (outside the scope, or not part of the project); a key to a table that is not there would fail the script, so it is left out — add it once the parent exists
   FOREIGN KEY ("measurement_id") REFERENCES "tracking_body_measurements" ("id"),
   -- dbd: tracking.progress_photos was a CHECK expression in PostgreSQL SQL (`pose_type IN ('front', 'side', 'back')`) — emitted as the same check in SQLite's SQL; dbd wrote it again from PostgreSQL's parse tree — table names flattened, functions and operators mapped to SQLite's own — but the engines differ even where the SQL reads the same: LIKE ignores ASCII case, upper() and lower() change ASCII letters only, and values compare by column affinity — so the results are worth checking by hand
   CHECK ("pose_type" IN ('front', 'side', 'back'))
@@ -1023,6 +1057,7 @@ CREATE TABLE "tracking_training_plans" (
   "sync_version" INTEGER NOT NULL DEFAULT 0,
   "is_deleted" INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY ("id"),
+  -- dbd: tracking.training_plans was a foreign key (user_id) to `auth.users` — emitted as no foreign key; `auth.users` is not in the emitted script (outside the scope, or not part of the project); a key to a table that is not there would fail the script, so it is left out — add it once the parent exists
   FOREIGN KEY ("program_id") REFERENCES "content_programs" ("id"),
   FOREIGN KEY ("calendar_id") REFERENCES "content_calendars" ("id"),
   -- dbd: tracking.training_plans was a CHECK expression in PostgreSQL SQL (`kind IN ('single', 'composite')`) — emitted as the same check in SQLite's SQL; dbd wrote it again from PostgreSQL's parse tree — table names flattened, functions and operators mapped to SQLite's own — but the engines differ even where the SQL reads the same: LIKE ignores ASCII case, upper() and lower() change ASCII letters only, and values compare by column affinity — so the results are worth checking by hand
@@ -1048,8 +1083,10 @@ CREATE TABLE "content_routine_exercises" (
   "sort_order" INTEGER NOT NULL DEFAULT 0,
   "sets_override" INTEGER,
   "reps_override" INTEGER,
-  "duration_sec_override" INTEGER,
-  "rest_sec_override" INTEGER,
+  -- dbd: `duration_override` was `interval` — emitted as TEXT; SQLite has no interval type, so it is stored as its text form — adding it to a date, or comparing two of them, no longer works
+  "duration_override" TEXT,
+  -- dbd: `rest_override` was `interval` — emitted as TEXT; SQLite has no interval type, so it is stored as its text form — adding it to a date, or comparing two of them, no longer works
+  "rest_override" TEXT,
   "notes" TEXT,
   PRIMARY KEY ("id"),
   FOREIGN KEY ("routine_id") REFERENCES "content_routines" ("id"),
@@ -1099,7 +1136,8 @@ CREATE TABLE "tracking_workout_logs" (
   "calendar_id" TEXT,
   "logged_at" TEXT NOT NULL,
   "completion_status" TEXT NOT NULL DEFAULT 'completed',
-  "duration_minutes" INTEGER,
+  -- dbd: `duration` was `interval` — emitted as TEXT; SQLite has no interval type, so it is stored as its text form — adding it to a date, or comparing two of them, no longer works
+  "duration" TEXT,
   "energy_level" INTEGER,
   "notes" TEXT,
   "ad_hoc_name" TEXT,
@@ -1122,6 +1160,7 @@ CREATE TABLE "tracking_workout_logs" (
   "sync_version" INTEGER NOT NULL DEFAULT 0,
   "is_deleted" INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY ("id"),
+  -- dbd: tracking.workout_logs was a foreign key (user_id) to `auth.users` — emitted as no foreign key; `auth.users` is not in the emitted script (outside the scope, or not part of the project); a key to a table that is not there would fail the script, so it is left out — add it once the parent exists
   FOREIGN KEY ("workout_id") REFERENCES "content_workouts" ("id"),
   FOREIGN KEY ("program_id") REFERENCES "content_programs" ("id"),
   FOREIGN KEY ("training_plan_id") REFERENCES "tracking_training_plans" ("id"),
@@ -1159,8 +1198,10 @@ CREATE TABLE "tracking_workout_log_sets" (
   "weight_unit" TEXT,
   "weight_type" TEXT,
   "planned_weight" REAL,
-  "duration_sec" INTEGER,
-  "rest_sec" INTEGER,
+  -- dbd: `duration` was `interval` — emitted as TEXT; SQLite has no interval type, so it is stored as its text form — adding it to a date, or comparing two of them, no longer works
+  "duration" TEXT,
+  -- dbd: `rest` was `interval` — emitted as TEXT; SQLite has no interval type, so it is stored as its text form — adding it to a date, or comparing two of them, no longer works
+  "rest" TEXT,
   "notes" TEXT,
   PRIMARY KEY ("id"),
   FOREIGN KEY ("workout_log_id") REFERENCES "tracking_workout_logs" ("id"),
@@ -1183,7 +1224,23 @@ CREATE INDEX "idx_workout_log_sets_exercise_id" ON "tracking_workout_log_sets" (
 
 -- dbd: staging.import_workouts was a procedure — emitted as nothing; its body is PL/pgSQL or SQL that does not translate, and dbd holds it as opaque text — emitting it would look convertible and not be
 
+-- dbd: ai was grants on schema `ai` (authenticated: select, insert, update, delete; service_role: select, insert, update, delete) — emitted as nothing; SQLite has no permissions — anything that can open the file can read and write all of it
+
+-- dbd: catalog was grants on schema `catalog` (anon: select; authenticated: select, insert, update, delete; service_role: select, insert, update, delete) — emitted as nothing; SQLite has no permissions — anything that can open the file can read and write all of it
+
+-- dbd: config was grants on schema `config` (anon: select; authenticated: select, insert, update, delete; service_role: select, insert, update, delete) — emitted as nothing; SQLite has no permissions — anything that can open the file can read and write all of it
+
+-- dbd: content was grants on schema `content` (anon: select; authenticated: select, insert, update, delete; service_role: select, insert, update, delete) — emitted as nothing; SQLite has no permissions — anything that can open the file can read and write all of it
+
+-- dbd: staging was grants on schema `staging` (authenticated: select, insert, update, delete; service_role: select, insert, update, delete) — emitted as nothing; SQLite has no permissions — anything that can open the file can read and write all of it
+
+-- dbd: tracking was grants on schema `tracking` (authenticated: select, insert, update, delete; service_role: select, insert, update, delete) — emitted as nothing; SQLite has no permissions — anything that can open the file can read and write all of it
+
+-- dbd: user_data was grants on schema `user_data` (authenticated: select, insert, update, delete; service_role: select, insert, update, delete) — emitted as nothing; SQLite has no permissions — anything that can open the file can read and write all of it
+
 -- dbd: config.settings was the row-level security policies in `policies/config/settings.sql` — emitted as nothing; SQLite has no row-level security, so every row is visible to anyone who can read the table
+
+-- dbd: content.calendar_entries was the row-level security policies in `policies/content/calendar_entries.sql` — emitted as nothing; SQLite has no row-level security, so every row is visible to anyone who can read the table
 
 -- dbd: content.calendars was the row-level security policies in `policies/content/calendars.sql` — emitted as nothing; SQLite has no row-level security, so every row is visible to anyone who can read the table
 
@@ -1195,13 +1252,29 @@ CREATE INDEX "idx_workout_log_sets_exercise_id" ON "tracking_workout_log_sets" (
 
 -- dbd: content.programs was the row-level security policies in `policies/content/programs.sql` — emitted as nothing; SQLite has no row-level security, so every row is visible to anyone who can read the table
 
+-- dbd: content.routine_exercises was the row-level security policies in `policies/content/routine_exercises.sql` — emitted as nothing; SQLite has no row-level security, so every row is visible to anyone who can read the table
+
 -- dbd: content.routines was the row-level security policies in `policies/content/routines.sql` — emitted as nothing; SQLite has no row-level security, so every row is visible to anyone who can read the table
+
+-- dbd: content.storage_devices was the row-level security policies in `policies/content/storage_devices.sql` — emitted as nothing; SQLite has no row-level security, so every row is visible to anyone who can read the table
 
 -- dbd: content.supporting_content was the row-level security policies in `policies/content/supporting_content.sql` — emitted as nothing; SQLite has no row-level security, so every row is visible to anyone who can read the table
 
 -- dbd: content.workout_aliases was the row-level security policies in `policies/content/workout_aliases.sql` — emitted as nothing; SQLite has no row-level security, so every row is visible to anyone who can read the table
 
+-- dbd: content.workout_media was the row-level security policies in `policies/content/workout_media.sql` — emitted as nothing; SQLite has no row-level security, so every row is visible to anyone who can read the table
+
+-- dbd: content.workout_routines was the row-level security policies in `policies/content/workout_routines.sql` — emitted as nothing; SQLite has no row-level security, so every row is visible to anyone who can read the table
+
 -- dbd: content.workouts was the row-level security policies in `policies/content/workouts.sql` — emitted as nothing; SQLite has no row-level security, so every row is visible to anyone who can read the table
+
+-- dbd: staging.calendar_entries was the row-level security policies in `policies/staging/calendar_entries.sql` — emitted as nothing; SQLite has no row-level security, so every row is visible to anyone who can read the table
+
+-- dbd: staging.calendars was the row-level security policies in `policies/staging/calendars.sql` — emitted as nothing; SQLite has no row-level security, so every row is visible to anyone who can read the table
+
+-- dbd: staging.programs was the row-level security policies in `policies/staging/programs.sql` — emitted as nothing; SQLite has no row-level security, so every row is visible to anyone who can read the table
+
+-- dbd: staging.workouts was the row-level security policies in `policies/staging/workouts.sql` — emitted as nothing; SQLite has no row-level security, so every row is visible to anyone who can read the table
 
 -- dbd: tracking.assessment_results was the row-level security policies in `policies/tracking/assessment_results.sql` — emitted as nothing; SQLite has no row-level security, so every row is visible to anyone who can read the table
 
@@ -1231,8 +1304,14 @@ CREATE INDEX "idx_workout_log_sets_exercise_id" ON "tracking_workout_log_sets" (
 
 -- dbd: tracking.supplements was the row-level security policies in `policies/tracking/supplements.sql` — emitted as nothing; SQLite has no row-level security, so every row is visible to anyone who can read the table
 
+-- dbd: tracking.training_plan_blocks was the row-level security policies in `policies/tracking/training_plan_blocks.sql` — emitted as nothing; SQLite has no row-level security, so every row is visible to anyone who can read the table
+
 -- dbd: tracking.training_plans was the row-level security policies in `policies/tracking/training_plans.sql` — emitted as nothing; SQLite has no row-level security, so every row is visible to anyone who can read the table
+
+-- dbd: tracking.workout_log_sets was the row-level security policies in `policies/tracking/workout_log_sets.sql` — emitted as nothing; SQLite has no row-level security, so every row is visible to anyone who can read the table
 
 -- dbd: tracking.workout_logs was the row-level security policies in `policies/tracking/workout_logs.sql` — emitted as nothing; SQLite has no row-level security, so every row is visible to anyone who can read the table
 
 -- dbd: user_data.user_profiles was the row-level security policies in `policies/user_data/user_profiles.sql` — emitted as nothing; SQLite has no row-level security, so every row is visible to anyone who can read the table
+
+-- dbd: user_data.user_sync_docs was the row-level security policies in `policies/user_data/user_sync_docs.sql` — emitted as nothing; SQLite has no row-level security, so every row is visible to anyone who can read the table

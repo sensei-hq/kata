@@ -192,7 +192,7 @@ async fn resolve_program(
 ) -> sqlx::Result<(String, bool)> {
     let name = clean(&program.name);
     let existing: Option<String> = sqlx::query_scalar(
-        "select id from content_programs \
+        "select id from metadata_programs \
          where user_id = ? and is_deleted = 0 and lower(name) = lower(?) limit 1",
     )
     .bind(user_id)
@@ -206,7 +206,7 @@ async fn resolve_program(
     let id = program.id.to_string();
     let tags = serde_json::to_string(&program.tags).unwrap_or_else(|_| "[]".into());
     sqlx::query(
-        "insert into content_programs \
+        "insert into metadata_programs \
          (id, user_id, name, description, source, origin, tags, is_deleted) \
          values (?, ?, ?, ?, 'user_created', ?, ?, 0)",
     )
@@ -233,7 +233,7 @@ async fn resolve_workout(
     let existing: Option<String> = match program_id {
         Some(pid) => {
             sqlx::query_scalar(
-                "select id from content_workouts \
+                "select id from metadata_workouts \
                  where user_id = ? and program_id = ? and is_deleted = 0 \
                  and lower(name) = lower(?) limit 1",
             )
@@ -245,7 +245,7 @@ async fn resolve_workout(
         }
         None => {
             sqlx::query_scalar(
-                "select id from content_workouts \
+                "select id from metadata_workouts \
                  where user_id = ? and program_id is null and is_deleted = 0 \
                  and lower(name) = lower(?) limit 1",
             )
@@ -262,7 +262,7 @@ async fn resolve_workout(
     let id = workout.id.to_string();
     let tags = serde_json::to_string(&workout.tags).unwrap_or_else(|_| "[]".into());
     sqlx::query(
-        "insert into content_workouts \
+        "insert into metadata_workouts \
          (id, user_id, program_id, name, duration, kind, tags, sort_order, is_deleted) \
          values (?, ?, ?, ?, ?, 'video', ?, ?, 0)",
     )
@@ -401,7 +401,7 @@ async fn insert_supporting(
             continue;
         }
         let existing: Option<String> = sqlx::query_scalar(
-            "select id from content_supporting_content \
+            "select id from metadata_supporting_content \
              where user_id = ? and program_id = ? and is_deleted = 0 and lower(title) = lower(?) \
              limit 1",
         )
@@ -414,22 +414,16 @@ async fn insert_supporting(
             continue;
         }
 
-        let media_ref_id = item
-            .media_index
-            .and_then(|i| plan.media.get(i))
-            .filter(|m| m.selected)
-            .map(|m| m.id.to_string());
         sqlx::query(
-            "insert into content_supporting_content \
-             (id, user_id, program_id, title, kind, source, media_ref_id, is_deleted) \
-             values (?, ?, ?, ?, ?, 'imported', ?, 0)",
+            "insert into metadata_supporting_content \
+             (id, user_id, program_id, title, kind, source, is_deleted) \
+             values (?, ?, ?, ?, ?, 'imported', 0)",
         )
         .bind(item.id.to_string())
         .bind(user_id)
         .bind(inserted.program_id.as_deref())
         .bind(clean(&item.title))
         .bind(supporting_kind_str(item.kind))
-        .bind(media_ref_id)
         .execute(&mut *tx)
         .await?;
         count += 1;
@@ -454,7 +448,7 @@ async fn insert_calendars(
             continue;
         }
         let existing: Option<String> = sqlx::query_scalar(
-            "select id from content_calendars \
+            "select id from metadata_calendars \
              where user_id = ? and program_id = ? and is_deleted = 0 and lower(name) = lower(?) \
              limit 1",
         )
@@ -469,7 +463,7 @@ async fn insert_calendars(
         } else {
             let id = calendar.id.to_string();
             sqlx::query(
-                "insert into content_calendars \
+                "insert into metadata_calendars \
                  (id, user_id, program_id, name, duration_weeks, days_per_week, origin, is_deleted) \
                  values (?, ?, ?, ?, ?, ?, ?, 0)",
             )
@@ -497,7 +491,7 @@ async fn insert_calendars(
                 continue;
             }
             let exists: Option<String> = sqlx::query_scalar(
-                "select id from content_calendar_entries \
+                "select id from metadata_calendar_entries \
                  where calendar_id = ? and week_number = ? and day_of_week = ? \
                  and session_number = ? limit 1",
             )
@@ -511,7 +505,7 @@ async fn insert_calendars(
                 continue;
             }
             sqlx::query(
-                "insert into content_calendar_entries \
+                "insert into metadata_calendar_entries \
                  (id, calendar_id, week_number, day_of_week, session_number, workout_id) \
                  values (?, ?, ?, ?, ?, ?)",
             )
@@ -684,7 +678,7 @@ async fn linked_workout(
     workout_id: &str,
 ) -> sqlx::Result<Option<Option<String>>> {
     let program_id: Option<Option<String>> = sqlx::query_scalar(
-        "select program_id from content_workouts \
+        "select program_id from metadata_workouts \
          where id = ? and user_id = ? and is_deleted = 0 limit 1",
     )
     .bind(workout_id)
@@ -711,7 +705,7 @@ async fn learn_alias(
         return Ok(());
     }
     let existing: Option<String> = sqlx::query_scalar(
-        "select id from content_workout_aliases \
+        "select id from metadata_workout_aliases \
          where user_id = ? and is_deleted = 0 and lower(alias) = lower(?) limit 1",
     )
     .bind(user_id)
@@ -728,7 +722,7 @@ async fn learn_alias(
         &format!("{}|{alias}", link.workout_id),
     );
     sqlx::query(
-        "insert or ignore into content_workout_aliases \
+        "insert or ignore into metadata_workout_aliases \
          (id, user_id, workout_id, alias, source, is_deleted) \
          values (?, ?, ?, ?, 'import', 0)",
     )
@@ -870,8 +864,8 @@ pub async fn library(
 ) -> sqlx::Result<Vec<kata_core::import::LibraryWorkout>> {
     let rows = sqlx::query(
         "select w.id, w.name, w.program_id, p.name as program_name \
-         from content_workouts w \
-         left join content_programs p on p.id = w.program_id \
+         from metadata_workouts w \
+         left join metadata_programs p on p.id = w.program_id \
          where w.user_id = ? and w.is_deleted = 0 \
          order by w.name, w.id",
     )
@@ -882,7 +876,7 @@ pub async fn library(
     let mut aliases: std::collections::HashMap<String, Vec<String>> =
         std::collections::HashMap::new();
     let alias_rows = sqlx::query(
-        "select workout_id, alias from content_workout_aliases \
+        "select workout_id, alias from metadata_workout_aliases \
          where user_id = ? and is_deleted = 0 \
          order by alias",
     )

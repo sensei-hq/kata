@@ -1,5 +1,5 @@
 /** Cross-device sync (DR-23): profile + plan + tracking ride in
- * per-user JSON docs (`user_data.user_sync_docs`, keyed by auth
+ * per-user JSON docs (`content.user_sync_docs`, keyed by auth
  * uuid) so what is tracked on desktop is available on phone.
  * Merge rules: sessions/weights/fit check-ins/exercise state union
  * by id (newer updatedAt wins per record); profile/plan are
@@ -47,7 +47,7 @@ export function mergeById<T extends { id: string; updatedAt?: number }>(local: T
   return [...byId.values()];
 }
 
-// --- Remote profile row mapping (user_data.user_profiles) ---
+// --- Remote profile row mapping (content.profiles) ---
 
 export function ageYearsToRange(age: number): string {
   if (!Number.isFinite(age) || age < 25) return '18-24';
@@ -104,7 +104,7 @@ export function remoteRowToProfilePatch(
 export async function fetchSyncDocs(authUserId: string): Promise<SyncDocRow[]> {
   if (!supabaseClient) return [];
   const { data, error } = await supabaseClient
-    .schema('user_data')
+    .schema('content')
     .from('user_sync_docs')
     .select('doc_key,doc,client_updated_at')
     .eq('user_id', authUserId);
@@ -161,7 +161,7 @@ export async function pushSyncDocs(authUserId: string, authEmail: string): Promi
       (r) => !(Array.isArray(r.doc.data) && (r.doc.data as unknown[]).length === 0 && nonEmptyRemote.has(r.doc_key))
     );
     if (!rows.length) return false;
-    const { error } = await supabaseClient.schema('user_data').from('user_sync_docs').upsert(
+    const { error } = await supabaseClient.schema('content').from('user_sync_docs').upsert(
       rows.map((r) => ({
         user_id: authUserId,
         doc_key: r.doc_key,

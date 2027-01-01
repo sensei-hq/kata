@@ -35,7 +35,7 @@ pub const CRATE: &str = "kata-db";
 /// The SQLite schema, emitted from `database/` by
 /// `dbd emit --dialect sqlite` (see the crate docs for the pipeline).
 ///
-/// Table names arrive flattened as `<schema>_<table>` (e.g. `content_programs`)
+/// Table names arrive flattened as `<schema>_<table>` (e.g. `metadata_programs`)
 /// — SQLite has no schemas. Regenerate whenever the DDL under `database/`
 /// changes; the schema check test below fails loudly when it drifts.
 pub const SCHEMA_SQL: &str = include_str!("../sqlite.sql");
@@ -106,7 +106,7 @@ pub async fn connect(url: &str) -> Result<SqlitePool> {
 /// Returns [`DbError::Backend`] when the schema fails to apply.
 pub async fn init(pool: &SqlitePool) -> Result<()> {
     let installed: i64 = sqlx::query_scalar(
-        "select count(*) from sqlite_master where type = 'table' and name = 'content_programs'",
+        "select count(*) from sqlite_master where type = 'table' and name = 'metadata_programs'",
     )
     .fetch_one(pool)
     .await?;
@@ -144,17 +144,17 @@ mod tests {
     fn schema_covers_the_phase1_planes() {
         // Guards against a stale sqlite.sql after DDL changes under database/.
         for table in [
-            "content_programs",
-            "content_workouts",
-            "content_workout_aliases",
-            "content_calendars",
-            "content_calendar_entries",
+            "metadata_programs",
+            "metadata_workouts",
+            "metadata_workout_aliases",
+            "metadata_calendars",
+            "metadata_calendar_entries",
             "content_media_references",
             "tracking_training_plans",
             "tracking_training_plan_blocks",
             "tracking_workout_logs",
             "tracking_import_batches",
-            "user_data_user_profiles",
+            "content_profiles",
             "staging_programs",
         ] {
             assert!(
@@ -170,7 +170,7 @@ mod tests {
 
         let id = uuid::Uuid::new_v4().to_string();
         let user = "11111111-1111-4111-8111-111111111111";
-        sqlx::query("insert into content_programs (id, user_id, name) values (?, ?, ?)")
+        sqlx::query("insert into metadata_programs (id, user_id, name) values (?, ?, ?)")
             .bind(&id)
             .bind(user)
             .bind("P90X3 Deluxe")
@@ -178,7 +178,7 @@ mod tests {
             .await
             .expect("insert program");
 
-        let (count,): (i64,) = sqlx::query_as("select count(*) from content_programs")
+        let (count,): (i64,) = sqlx::query_as("select count(*) from metadata_programs")
             .fetch_one(&pool)
             .await
             .expect("count programs");

@@ -100,7 +100,7 @@ test('fresh device pulls profile, plan and tracking after magic-link sign-in', a
       }
       return json(DESKTOP_DOCS);
     }
-    if (url.includes('/rest/v1/user_profiles')) {
+    if (url.includes('/rest/v1/profiles')) {
       if (route.request().method() === 'POST') return json([], 201);
       return json({ display_name: 'Jerry', gender: 'male', height_cm: 178, age_range: '35-44' });
     }

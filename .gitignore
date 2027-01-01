@@ -60,3 +60,6 @@ local-seeds/
 # Swift package build output + daemon local catalog
 apps/tv/.build/
 catalog.local.json
+
+# dbd local refcache (per-database capture, regenerable)
+database/.dbd/

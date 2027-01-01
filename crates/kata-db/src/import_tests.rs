@@ -70,12 +70,12 @@ async fn commits_the_folder_plan_end_to_end() {
     assert_eq!(outcome.counts.created, expected);
     assert_eq!(outcome.counts.skipped, PlanCounts::default());
 
-    assert_eq!(count(&pool, "content_programs").await, 1);
-    assert_eq!(count(&pool, "content_workouts").await, 3);
+    assert_eq!(count(&pool, "metadata_programs").await, 1);
+    assert_eq!(count(&pool, "metadata_workouts").await, 3);
     assert_eq!(count(&pool, "content_media_references").await, 6);
-    assert_eq!(count(&pool, "content_supporting_content").await, 3);
-    assert_eq!(count(&pool, "content_calendars").await, 1);
-    assert_eq!(count(&pool, "content_calendar_entries").await, 3);
+    assert_eq!(count(&pool, "metadata_supporting_content").await, 3);
+    assert_eq!(count(&pool, "metadata_calendars").await, 1);
+    assert_eq!(count(&pool, "metadata_calendar_entries").await, 3);
     assert_eq!(count(&pool, "content_storage_devices").await, 1);
     assert_eq!(count(&pool, "content_workout_media").await, 3);
     assert_eq!(count(&pool, "tracking_import_batches").await, 1);
@@ -88,7 +88,7 @@ async fn committed_program_is_followable_and_linked() {
     let batch = outcome.batch_id.unwrap().to_string();
 
     let program: (String, String) =
-        sqlx::query_as("select name, source from content_programs where is_deleted = 0")
+        sqlx::query_as("select name, source from metadata_programs where is_deleted = 0")
             .fetch_one(&pool)
             .await
             .unwrap();
@@ -98,7 +98,7 @@ async fn committed_program_is_followable_and_linked() {
     // Every workout belongs to the program and has a linked video.
     let linked: Vec<(String, Option<String>, String)> = sqlx::query_as(
         "select w.name, w.duration, m.file_format \
-         from content_workouts w \
+         from metadata_workouts w \
          join content_workout_media wm on wm.workout_id = w.id \
          join content_media_references m on m.id = wm.media_ref_id \
          order by w.sort_order",
@@ -112,9 +112,9 @@ async fn committed_program_is_followable_and_linked() {
     // The calendar is program-scoped and points at the three workouts.
     let entries: Vec<(i64, i64, i64)> = sqlx::query_as(
         "select e.week_number, e.day_of_week, e.session_number \
-         from content_calendar_entries e \
-         join content_calendars c on c.id = e.calendar_id \
-         where c.program_id = (select id from content_programs limit 1) \
+         from metadata_calendar_entries e \
+         join metadata_calendars c on c.id = e.calendar_id \
+         where c.program_id = (select id from metadata_programs limit 1) \
          order by e.week_number, e.day_of_week",
     )
     .fetch_all(&pool)
@@ -165,8 +165,8 @@ async fn re_import_of_identical_input_is_a_noop() {
     assert_eq!(second.counts.created, PlanCounts::default());
     assert_eq!(second.counts.skipped, plan_again.counts());
     assert_eq!(count(&pool, "tracking_import_batches").await, 1);
-    assert_eq!(count(&pool, "content_programs").await, 1);
-    assert_eq!(count(&pool, "content_workouts").await, 3);
+    assert_eq!(count(&pool, "metadata_programs").await, 1);
+    assert_eq!(count(&pool, "metadata_workouts").await, 3);
 }
 
 #[tokio::test]
@@ -186,8 +186,8 @@ async fn deselecting_items_is_honored_and_reported() {
         outcome.counts.created.entries, 2,
         "deselected workout dropped"
     );
-    assert_eq!(count(&pool, "content_workouts").await, 2);
-    assert_eq!(count(&pool, "content_calendar_entries").await, 2);
+    assert_eq!(count(&pool, "metadata_workouts").await, 2);
+    assert_eq!(count(&pool, "metadata_calendar_entries").await, 2);
 }
 
 #[tokio::test]
@@ -201,7 +201,7 @@ async fn deselecting_the_program_creates_nothing() {
     assert_eq!(outcome.counts.created, PlanCounts::default());
     assert_eq!(outcome.counts.skipped, PlanCounts::default());
     assert!(outcome.batch_id.is_none(), "nothing created ⇒ no batch row");
-    assert_eq!(count(&pool, "content_programs").await, 0);
+    assert_eq!(count(&pool, "metadata_programs").await, 0);
     assert_eq!(count(&pool, "content_media_references").await, 0);
     assert_eq!(count(&pool, "content_storage_devices").await, 0);
 }
@@ -215,7 +215,7 @@ async fn a_second_distinct_folder_shares_the_local_device_row() {
         first_plan.input_checksum, second_plan.input_checksum,
         "different folders are different inputs, even with identical trees"
     );
-    assert_eq!(count(&pool, "content_programs").await, 2);
+    assert_eq!(count(&pool, "metadata_programs").await, 2);
     assert_eq!(
         count(&pool, "content_storage_devices").await,
         1,
@@ -254,9 +254,9 @@ async fn editing_the_folder_creates_only_the_new_entities() {
         edited.counts().workouts,
         "created + skipped accounts for every selected workout"
     );
-    assert_eq!(count(&pool, "content_workouts").await, 4);
+    assert_eq!(count(&pool, "metadata_workouts").await, 4);
     assert_eq!(
-        count(&pool, "content_calendars").await,
+        count(&pool, "metadata_calendars").await,
         1,
         "calendar reused"
     );
@@ -276,7 +276,7 @@ async fn commit_is_scoped_to_the_imported_tree() {
     // The good pool still commits the same plan cleanly.
     let outcome = pool.commit(&pool, LOCAL_USER_ID, &plan).await.unwrap();
     assert_eq!(outcome.counts.created.workouts, 3);
-    assert_eq!(count(&pool, "content_workouts").await, 3);
+    assert_eq!(count(&pool, "metadata_workouts").await, 3);
 }
 
 #[tokio::test]
@@ -333,7 +333,7 @@ async fn history_commit_writes_logs_and_sets() {
     assert_eq!(count(&pool, "tracking_workout_logs").await, 3);
     assert_eq!(count(&pool, "tracking_workout_log_sets").await, 8);
     // No program was invented for a history-only import.
-    assert_eq!(count(&pool, "content_programs").await, 0);
+    assert_eq!(count(&pool, "metadata_programs").await, 0);
 }
 
 #[tokio::test]
@@ -466,7 +466,7 @@ async fn history_rows_land_under_the_acting_user() {
 async fn seed_library(pool: &SqlitePool, program: &str, workouts: &[&str]) -> Vec<String> {
     let program_id = uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_DNS, program.as_bytes()).to_string();
     sqlx::query(
-        "insert into content_programs (id, user_id, name, source, is_deleted) \
+        "insert into metadata_programs (id, user_id, name, source, is_deleted) \
          values (?, ?, ?, 'user_created', 0)",
     )
     .bind(&program_id)
@@ -484,7 +484,7 @@ async fn seed_library(pool: &SqlitePool, program: &str, workouts: &[&str]) -> Ve
         )
         .to_string();
         sqlx::query(
-            "insert into content_workouts (id, user_id, program_id, name, is_deleted) \
+            "insert into metadata_workouts (id, user_id, program_id, name, is_deleted) \
              values (?, ?, ?, ?, 0)",
         )
         .bind(&id)
@@ -518,8 +518,8 @@ async fn library_lists_workouts_with_programs_and_aliases() {
     let pool = local_db().await;
     seed_library(&pool, "P90X3", &["Accelerator"]).await;
     sqlx::query(
-        "insert into content_workout_aliases (id, user_id, workout_id, alias, source, is_deleted) \
-         values (?, ?, (select id from content_workouts limit 1), 'The Accelerator', 'user', 0)",
+        "insert into metadata_workout_aliases (id, user_id, workout_id, alias, source, is_deleted) \
+         values (?, ?, (select id from metadata_workouts limit 1), 'The Accelerator', 'user', 0)",
     )
     .bind(uuid::Uuid::new_v4().to_string())
     .bind(LOCAL_USER_ID)
@@ -575,7 +575,7 @@ async fn commit_attaches_linked_logs_and_keeps_unmatched_ones_ad_hoc() {
     .unwrap();
     assert_eq!(ad_hoc.as_deref(), Some("Smith/Barbell Squat"));
     assert_eq!(
-        count(&pool, "content_workout_aliases").await,
+        count(&pool, "metadata_workout_aliases").await,
         0,
         "exact links need no alias"
     );
@@ -614,7 +614,7 @@ async fn a_fuzzy_link_teaches_an_alias_for_the_next_import() {
     pool.commit(&pool, LOCAL_USER_ID, &plan).await.unwrap();
 
     let alias: (String, String) =
-        sqlx::query_as("select alias, source from content_workout_aliases limit 1")
+        sqlx::query_as("select alias, source from metadata_workout_aliases limit 1")
             .fetch_one(&pool)
             .await
             .unwrap();

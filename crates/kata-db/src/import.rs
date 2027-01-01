@@ -263,14 +263,14 @@ async fn resolve_workout(
     let tags = serde_json::to_string(&workout.tags).unwrap_or_else(|_| "[]".into());
     sqlx::query(
         "insert into content_workouts \
-         (id, user_id, program_id, name, duration_minutes, kind, tags, sort_order, is_deleted) \
+         (id, user_id, program_id, name, duration, kind, tags, sort_order, is_deleted) \
          values (?, ?, ?, ?, ?, 'video', ?, ?, 0)",
     )
     .bind(&id)
     .bind(user_id)
     .bind(program_id)
     .bind(&name)
-    .bind(workout.duration_minutes)
+    .bind(workout.duration_minutes.map(|m| format!("{m} minutes")))
     .bind(tags)
     .bind(workout.sort_order)
     .execute(&mut *tx)
@@ -374,7 +374,7 @@ async fn media_ref(
 
     sqlx::query(
         "insert into content_media_references \
-         (id, user_id, media_type, file_path, file_size_bytes, file_format, duration_sec, is_deleted) \
+         (id, user_id, media_type, file_path, file_size_bytes, file_format, duration, is_deleted) \
          values (?, ?, 'local_file', ?, ?, ?, ?, 0)",
     )
     .bind(media.id.to_string())
@@ -382,7 +382,7 @@ async fn media_ref(
     .bind(&media.file_path)
     .bind(media.file_size_bytes)
     .bind(&media.file_format)
-    .bind(media.duration_sec)
+    .bind(media.duration_sec.map(|s| format!("{s} seconds")))
     .execute(&mut *tx)
     .await?;
     Ok(None)
@@ -629,7 +629,7 @@ async fn insert_logs(
         sqlx::query(
             "insert or ignore into tracking_workout_logs \
              (id, user_id, workout_id, program_id, logged_at, completion_status, \
-              duration_minutes, energy_level, notes, ad_hoc_name, tracking_source, \
+              duration, energy_level, notes, ad_hoc_name, tracking_source, \
               import_batch_id, is_deleted) \
              values (?, ?, ?, ?, ?, 'completed', ?, ?, ?, ?, ?, ?, 0)",
         )
@@ -638,7 +638,7 @@ async fn insert_logs(
         .bind(&workout_id)
         .bind(&program_id)
         .bind(&logged_at)
-        .bind(log.duration_minutes)
+        .bind(log.duration_minutes.map(|m| format!("{m} minutes")))
         .bind(log.energy_level)
         .bind(&log.notes)
         .bind(&ad_hoc_name)
@@ -657,7 +657,7 @@ async fn insert_logs(
         for set in &log.sets {
             sqlx::query(
                 "insert or ignore into tracking_workout_log_sets \
-                 (id, workout_log_id, set_number, reps, weight, duration_sec, notes) \
+                 (id, workout_log_id, set_number, reps, weight, duration, notes) \
                  values (?, ?, ?, ?, ?, ?, ?)",
             )
             .bind(set.id.to_string())
@@ -665,7 +665,7 @@ async fn insert_logs(
             .bind(set.set_number)
             .bind(&set.reps)
             .bind(&set.weight)
-            .bind(set.duration_sec)
+            .bind(set.duration_sec.map(|s| format!("{s} seconds")))
             .bind(&set.notes)
             .execute(&mut *tx)
             .await?;

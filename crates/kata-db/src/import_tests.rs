@@ -96,8 +96,8 @@ async fn committed_program_is_followable_and_linked() {
     assert_eq!(program.1, "user_created");
 
     // Every workout belongs to the program and has a linked video.
-    let linked: Vec<(String, Option<i64>, String)> = sqlx::query_as(
-        "select w.name, w.duration_minutes, m.file_format \
+    let linked: Vec<(String, Option<String>, String)> = sqlx::query_as(
+        "select w.name, w.duration, m.file_format \
          from content_workouts w \
          join content_workout_media wm on wm.workout_id = w.id \
          join content_media_references m on m.id = wm.media_ref_id \

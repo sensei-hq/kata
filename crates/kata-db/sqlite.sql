@@ -191,6 +191,31 @@ CREATE INDEX "idx_routines_user_id" ON "metadata_routines" ("user_id");
 
 CREATE INDEX "idx_routines_updated_at" ON "metadata_routines" ("updated_at");
 
+-- dbd: metadata.survey_questions was the comment `Shared survey definitions (DR-34): one question_key per prompt, e.g. activity_level/goal/diet_type. Contributor-owned catalog rows (public read, owner write). Answers live in content.survey_answers keyed by user + date.` — emitted as nothing; SQLite keeps no comment on a table
+CREATE TABLE "metadata_survey_questions" (
+  -- dbd: `id` was `uuid` — emitted as TEXT; SQLite has no UUID type
+  "id" TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))), 2) || '-' || substr('89ab', 1 + (abs(random()) % 4), 1) || substr(lower(hex(randomblob(2))), 2) || '-' || lower(hex(randomblob(6)))),
+  -- dbd: `user_id` was `uuid` — emitted as TEXT; SQLite has no UUID type
+  "user_id" TEXT NOT NULL,
+  "question_key" TEXT NOT NULL,
+  "prompt" TEXT NOT NULL,
+  "help_text" TEXT,
+  "sort_order" INTEGER NOT NULL DEFAULT 0,
+  "is_multi" INTEGER NOT NULL DEFAULT 0,
+  "allow_text" INTEGER NOT NULL DEFAULT 0,
+  "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updated_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "sync_version" INTEGER NOT NULL DEFAULT 0,
+  "is_deleted" INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY ("id"),
+  UNIQUE ("user_id", "question_key")
+  -- dbd: metadata.survey_questions was a foreign key (user_id) to `auth.users` — emitted as no foreign key; `auth.users` is not in the emitted script (outside the scope, or not part of the project); a key to a table that is not there would fail the script, so it is left out — add it once the parent exists
+);
+
+CREATE INDEX "idx_survey_questions_user_id" ON "metadata_survey_questions" ("user_id");
+
+CREATE INDEX "idx_survey_questions_updated_at" ON "metadata_survey_questions" ("updated_at");
+
 -- dbd: staging.calendar_entries was the comment `Seed landing table for metadata.calendar_entries (insert-only promotion). Parents resolve by natural key: (program_name, calendar_name) -> calendar, workout_name -> workout within the program (null = rest day).` — emitted as nothing; SQLite keeps no comment on a table
 CREATE TABLE "staging_calendar_entries" (
   -- dbd: `user_id` was `uuid` — emitted as TEXT; SQLite has no UUID type
@@ -296,6 +321,32 @@ CREATE TABLE "staging_sessions" (
   "variant" TEXT,
   "start_ts" INTEGER,
   "updated_at_ms" INTEGER
+);
+
+-- dbd: staging.survey_options was the comment `Seed landing table for metadata.survey_options. Natural key (user_id, question_key, option_key); staging.import_07_survey_options() resolves question_id by key.` — emitted as nothing; SQLite keeps no comment on a table
+CREATE TABLE "staging_survey_options" (
+  -- dbd: `user_id` was `uuid` — emitted as TEXT; SQLite has no UUID type
+  "user_id" TEXT NOT NULL,
+  "question_key" TEXT NOT NULL,
+  "option_key" TEXT NOT NULL,
+  "label" TEXT NOT NULL,
+  "sort_order" INTEGER NOT NULL DEFAULT 0,
+  "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updated_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- dbd: staging.survey_questions was the comment `Seed landing table for metadata.survey_questions. Natural key (user_id, question_key); staging.import_06_survey_questions() generates ids on promotion.` — emitted as nothing; SQLite keeps no comment on a table
+CREATE TABLE "staging_survey_questions" (
+  -- dbd: `user_id` was `uuid` — emitted as TEXT; SQLite has no UUID type
+  "user_id" TEXT NOT NULL,
+  "question_key" TEXT NOT NULL,
+  "prompt" TEXT NOT NULL,
+  "help_text" TEXT,
+  "sort_order" INTEGER NOT NULL DEFAULT 0,
+  "is_multi" INTEGER NOT NULL DEFAULT 0,
+  "allow_text" INTEGER NOT NULL DEFAULT 0,
+  "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updated_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 -- dbd: staging.weights was the comment `Landing for weights_export CSVs (DR-29 user-data import). The user resolves by email at promotion (staging.import_60_weights); upsert on (user_id, measured_date).` — emitted as nothing; SQLite keeps no comment on a table
@@ -676,6 +727,33 @@ CREATE INDEX "idx_routine_exercises_routine_id" ON "metadata_routine_exercises" 
 
 CREATE INDEX "idx_routine_exercises_exercise_id" ON "metadata_routine_exercises" ("exercise_id");
 
+-- dbd: metadata.survey_options was the comment `Answer choices for metadata.survey_questions (DR-34): option_key is the stable machine value stored in answers, label is display text.` — emitted as nothing; SQLite keeps no comment on a table
+CREATE TABLE "metadata_survey_options" (
+  -- dbd: `id` was `uuid` — emitted as TEXT; SQLite has no UUID type
+  "id" TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))), 2) || '-' || substr('89ab', 1 + (abs(random()) % 4), 1) || substr(lower(hex(randomblob(2))), 2) || '-' || lower(hex(randomblob(6)))),
+  -- dbd: `user_id` was `uuid` — emitted as TEXT; SQLite has no UUID type
+  "user_id" TEXT NOT NULL,
+  -- dbd: `question_id` was `uuid` — emitted as TEXT; SQLite has no UUID type
+  "question_id" TEXT NOT NULL,
+  "option_key" TEXT NOT NULL,
+  "label" TEXT NOT NULL,
+  "sort_order" INTEGER NOT NULL DEFAULT 0,
+  "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updated_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "sync_version" INTEGER NOT NULL DEFAULT 0,
+  "is_deleted" INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY ("id"),
+  UNIQUE ("question_id", "option_key"),
+  -- dbd: metadata.survey_options was a foreign key (user_id) to `auth.users` — emitted as no foreign key; `auth.users` is not in the emitted script (outside the scope, or not part of the project); a key to a table that is not there would fail the script, so it is left out — add it once the parent exists
+  FOREIGN KEY ("question_id") REFERENCES "metadata_survey_questions" ("id") ON DELETE CASCADE
+);
+
+CREATE INDEX "idx_survey_options_user_id" ON "metadata_survey_options" ("user_id");
+
+CREATE INDEX "idx_survey_options_question_id" ON "metadata_survey_options" ("question_id");
+
+CREATE INDEX "idx_survey_options_updated_at" ON "metadata_survey_options" ("updated_at");
+
 -- dbd: metadata.workouts was the comment `A single exercise session — the atomic unit (PRD §2.3, R-2-2). kind: video (one media ref) or routine (ordered exercises). catalog_workout_id FK lands with the catalog schema (Phase 3).` — emitted as nothing; SQLite keeps no comment on a table
 CREATE TABLE "metadata_workouts" (
   -- dbd: `id` was `uuid` — emitted as TEXT; SQLite has no UUID type
@@ -725,7 +803,7 @@ CREATE INDEX "idx_workouts_updated_at" ON "metadata_workouts" ("updated_at");
 
 CREATE INDEX "idx_workouts_program_id" ON "metadata_workouts" ("program_id");
 
--- dbd: tracking.assessment_results was the comment `One benchmark run: metrics [{metric, value, unit}] per date (PRD §4.6, R-4-8) — charts trends across dates.` — emitted as nothing; SQLite keeps no comment on a table
+-- dbd: tracking.assessment_results was the comment `One benchmark run per user+assessment+date (DR-34): fixed performance columns for the Fit Test battery (reps/holds/mile/sit-reach/resting HR) — scale and tape metrics live in body_measurements. metrics jsonb retained for ad-hoc extensions only. Charts trends across dates (PRD §4.6, R-4-8).` — emitted as nothing; SQLite keeps no comment on a table
 CREATE TABLE "tracking_assessment_results" (
   -- dbd: `id` was `uuid` — emitted as TEXT; SQLite has no UUID type
   "id" TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))), 2) || '-' || substr('89ab', 1 + (abs(random()) % 4), 1) || substr(lower(hex(randomblob(2))), 2) || '-' || lower(hex(randomblob(6)))),
@@ -734,6 +812,15 @@ CREATE TABLE "tracking_assessment_results" (
   -- dbd: `user_id` was `uuid` — emitted as TEXT; SQLite has no UUID type
   "user_id" TEXT NOT NULL,
   "performed_date" TEXT NOT NULL,
+  "pushup_reps" INTEGER,
+  "squat_reps" INTEGER,
+  "crunch_reps" INTEGER,
+  "burpee_reps" INTEGER,
+  "plank_sec" INTEGER,
+  "dead_hang_sec" INTEGER,
+  "mile_sec" INTEGER,
+  "sit_reach_cm" REAL,
+  "resting_hr" INTEGER,
   -- dbd: `metrics` was `jsonb` — emitted as TEXT; SQLite stores JSON as text; the engine will not validate it
   "metrics" TEXT NOT NULL DEFAULT '[]',
   "notes" TEXT,
@@ -742,6 +829,7 @@ CREATE TABLE "tracking_assessment_results" (
   "sync_version" INTEGER NOT NULL DEFAULT 0,
   "is_deleted" INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY ("id"),
+  UNIQUE ("user_id", "assessment_id", "performed_date"),
   FOREIGN KEY ("assessment_id") REFERENCES "tracking_assessments" ("id")
   -- dbd: tracking.assessment_results was a foreign key (user_id) to `auth.users` — emitted as no foreign key; `auth.users` is not in the emitted script (outside the scope, or not part of the project); a key to a table that is not there would fail the script, so it is left out — add it once the parent exists
 );
@@ -901,6 +989,32 @@ CREATE INDEX "idx_media_timelines_user_id" ON "content_media_timelines" ("user_i
 CREATE INDEX "idx_media_timelines_updated_at" ON "content_media_timelines" ("updated_at");
 
 CREATE INDEX "idx_media_timelines_media_ref_id" ON "content_media_timelines" ("media_ref_id");
+
+-- dbd: content.survey_answers was the comment `User survey answers (DR-34): keyed by user + date taken + question + option — surveys are repeatable, same-day retakes upsert, multi-select questions store one row per chosen option. Free-text answers (e.g. allergies) ride answer_text on their option row.` — emitted as nothing; SQLite keeps no comment on a table
+CREATE TABLE "content_survey_answers" (
+  -- dbd: `user_id` was `uuid` — emitted as TEXT; SQLite has no UUID type
+  "user_id" TEXT NOT NULL,
+  "taken_date" TEXT NOT NULL,
+  -- dbd: `question_id` was `uuid` — emitted as TEXT; SQLite has no UUID type
+  "question_id" TEXT NOT NULL,
+  -- dbd: `option_id` was `uuid` — emitted as TEXT; SQLite has no UUID type
+  "option_id" TEXT NOT NULL,
+  "answer_text" TEXT,
+  "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updated_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "sync_version" INTEGER NOT NULL DEFAULT 0,
+  "is_deleted" INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY ("user_id", "taken_date", "question_id", "option_id"),
+  -- dbd: content.survey_answers was a foreign key (user_id) to `auth.users` — emitted as no foreign key; `auth.users` is not in the emitted script (outside the scope, or not part of the project); a key to a table that is not there would fail the script, so it is left out — add it once the parent exists
+  FOREIGN KEY ("question_id") REFERENCES "metadata_survey_questions" ("id") ON DELETE CASCADE,
+  FOREIGN KEY ("option_id") REFERENCES "metadata_survey_options" ("id") ON DELETE CASCADE
+);
+
+CREATE INDEX "idx_survey_answers_user_date" ON "content_survey_answers" ("user_id", "taken_date");
+
+CREATE INDEX "idx_survey_answers_question_id" ON "content_survey_answers" ("question_id");
+
+CREATE INDEX "idx_survey_answers_updated_at" ON "content_survey_answers" ("updated_at");
 
 -- dbd: content.workout_media was the comment `Video-based workout details — the played media ref + warmup/cooldown timestamp ranges (PRD §2.3). One media per workout (unique).` — emitted as nothing; SQLite keeps no comment on a table
 CREATE TABLE "content_workout_media" (
@@ -1272,6 +1386,8 @@ CREATE INDEX "idx_workout_log_sets_exercise_id" ON "tracking_workout_log_sets" (
 
 -- dbd: content.sessions_export was a view — emitted as nothing; SQLite has no operator `->>` that means what PostgreSQL's does — so it is left out and the script applies; anything that reads it is left out too
 
+-- dbd: content.surveys_export was a view — emitted as nothing; SQLite has no `extract()` dbd can map PostgreSQL's to — so it is left out and the script applies; anything that reads it is left out too
+
 -- dbd: content.weights_export was a view — emitted as nothing; SQLite has no operator `->>` that means what PostgreSQL's does — so it is left out and the script applies; anything that reads it is left out too
 
 -- dbd: metadata.catalog_export was a view — emitted as nothing; it reads `auth.users`, which the script does not create — nothing in the project declares it — so it is left out and the script applies; anything that reads it is left out too
@@ -1281,6 +1397,10 @@ CREATE INDEX "idx_workout_log_sets_exercise_id" ON "tracking_workout_log_sets" (
 -- dbd: metadata.workouts_export was a view — emitted as nothing; it reads `auth.users`, which the script does not create — nothing in the project declares it — so it is left out and the script applies; anything that reads it is left out too
 
 -- dbd: staging.import_05_exercises was a procedure — emitted as nothing; its body is PL/pgSQL or SQL that does not translate, and dbd holds it as opaque text — emitting it would look convertible and not be
+
+-- dbd: staging.import_06_survey_questions was a procedure — emitted as nothing; its body is PL/pgSQL or SQL that does not translate, and dbd holds it as opaque text — emitting it would look convertible and not be
+
+-- dbd: staging.import_07_survey_options was a procedure — emitted as nothing; its body is PL/pgSQL or SQL that does not translate, and dbd holds it as opaque text — emitting it would look convertible and not be
 
 -- dbd: staging.import_10_programs was a procedure — emitted as nothing; its body is PL/pgSQL or SQL that does not translate, and dbd holds it as opaque text — emitting it would look convertible and not be
 
@@ -1318,6 +1438,8 @@ CREATE INDEX "idx_workout_log_sets_exercise_id" ON "tracking_workout_log_sets" (
 
 -- dbd: content.storage_devices was the row-level security policies in `policies/content/storage_devices.sql` — emitted as nothing; SQLite has no row-level security, so every row is visible to anyone who can read the table
 
+-- dbd: content.survey_answers was the row-level security policies in `policies/content/survey_answers.sql` — emitted as nothing; SQLite has no row-level security, so every row is visible to anyone who can read the table
+
 -- dbd: content.user_sync_docs was the row-level security policies in `policies/content/user_sync_docs.sql` — emitted as nothing; SQLite has no row-level security, so every row is visible to anyone who can read the table
 
 -- dbd: content.workout_media was the row-level security policies in `policies/content/workout_media.sql` — emitted as nothing; SQLite has no row-level security, so every row is visible to anyone who can read the table
@@ -1335,6 +1457,10 @@ CREATE INDEX "idx_workout_log_sets_exercise_id" ON "tracking_workout_log_sets" (
 -- dbd: metadata.routines was the row-level security policies in `policies/metadata/routines.sql` — emitted as nothing; SQLite has no row-level security, so every row is visible to anyone who can read the table
 
 -- dbd: metadata.supporting_content was the row-level security policies in `policies/metadata/supporting_content.sql` — emitted as nothing; SQLite has no row-level security, so every row is visible to anyone who can read the table
+
+-- dbd: metadata.survey_options was the row-level security policies in `policies/metadata/survey_options.sql` — emitted as nothing; SQLite has no row-level security, so every row is visible to anyone who can read the table
+
+-- dbd: metadata.survey_questions was the row-level security policies in `policies/metadata/survey_questions.sql` — emitted as nothing; SQLite has no row-level security, so every row is visible to anyone who can read the table
 
 -- dbd: metadata.workout_aliases was the row-level security policies in `policies/metadata/workout_aliases.sql` — emitted as nothing; SQLite has no row-level security, so every row is visible to anyone who can read the table
 

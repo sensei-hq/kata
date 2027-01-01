@@ -11,6 +11,7 @@ export function countdownClipName(n: number): string {
 
 const clipCache = new Map<string, HTMLAudioElement>();
 let audioCtx: AudioContext | null = null;
+const activeOscillators = new Set<OscillatorNode>();
 
 function clipUrl(name: string): string {
   const base = import.meta.env.BASE_URL ?? '';
@@ -48,7 +49,26 @@ export function tickBeep(freq = 880, dur = 0.08): void {
     osc.connect(gain).connect(audioCtx.destination);
     osc.start();
     osc.stop(audioCtx.currentTime + dur);
+    activeOscillators.add(osc);
+    osc.onended = () => activeOscillators.delete(osc);
   } catch { /* audio unavailable — visual countdown still runs */ }
+}
+
+/** Silence everything now: pause + rewind every cached voice clip and
+ * stop any oscillator tick still sounding. Every Stop/cancel path must
+ * call this — clearing the interval alone left the current clip
+ * playing out to the end of the word. */
+export function stopCountdownSounds(): void {
+  for (const a of clipCache.values()) {
+    try {
+      a.pause();
+      a.currentTime = 0;
+    } catch { /* clip already stopped */ }
+  }
+  for (const osc of [...activeOscillators]) {
+    try { osc.stop(); } catch { /* tick already ended */ }
+  }
+  activeOscillators.clear();
 }
 
 /** Voice number for a prep-countdown second (10..1), or the start cue at 0. */

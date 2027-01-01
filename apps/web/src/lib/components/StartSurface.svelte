@@ -16,6 +16,7 @@
     progressLabel,
     progressPct,
     showCountdown = false,
+    hideProgress = false,
     countdown = null,
     countdownLabel = undefined,
     primaryLabel = null,
@@ -33,6 +34,8 @@
     progressLabel: string;
     progressPct: number;
     showCountdown?: boolean;
+    /** Hide the side-panel progress block (caller renders progress elsewhere, e.g. FitTest rail). */
+    hideProgress?: boolean;
     countdown?: number | null;
     countdownLabel?: string;
     /** Null hides the primary button (e.g. locked track). */
@@ -57,10 +60,12 @@
     {/if}
     {#if title}<h3>{title}</h3>{/if}
     {#if side}{@render side()}{/if}
-    <div class="start-progress">
-      <div class="sub">{progressLabel}</div>
-      <span class="coin-stack" aria-hidden="true">{#each Array(10) as _, i}<span class="coin {i < Math.round(Math.min(100, Math.max(0, progressPct)) / 10) ? 'on' : ''}"></span>{/each}</span>
-    </div>
+    {#if !hideProgress}
+      <div class="start-progress">
+        <div class="sub">{progressLabel}</div>
+        <span class="coin-stack" aria-hidden="true">{#each Array(10) as _, i}<span class="coin {i < Math.round(Math.min(100, Math.max(0, progressPct)) / 10) ? 'on' : ''}"></span>{/each}</span>
+      </div>
+    {/if}
     {#if primaryLabel}
       <button class="btn btn-wide" onclick={onPrimary}>{primaryLabel}</button>
     {/if}

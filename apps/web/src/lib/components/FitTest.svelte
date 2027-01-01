@@ -8,7 +8,7 @@
   import { db } from '$lib/db';
   import { exerciseTile } from '$lib/tiles';
   import { assetUrl } from '$lib/assets';
-import { playCountdownNumber, tickBeep, PREP_SEC } from '$lib/sound';
+import { playCountdownNumber, stopCountdownSounds, tickBeep, PREP_SEC } from '$lib/sound';
 import { convertSpeed, defaultUnitsForLocale, speedFromMileSec, speedLabel, type UnitsPref } from '$lib/units';
 import PlayBold from '~icons/solar/play-bold';
 import CheckBold from '~icons/solar/check-bold';
@@ -120,7 +120,6 @@ import FireBold from '~icons/solar/fire-bold';
     if (f.kind === 'perf') return draftStr(f.metric.key) !== '';
     return draftPostHr[f.metric.key] != null && String(draftPostHr[f.metric.key]).trim() !== '';
   }
-  const filledStages = $derived(flow.filter((_, i) => stageFilled(i)).length);
   const baseline = $derived(baselineCheckIn(checkIns));
   let step = $state(0); // 0..stages-1; -1 = post-save overview
   const flowStep = $derived(flow[step]);
@@ -169,6 +168,9 @@ import FireBold from '~icons/solar/fire-bold';
     })),
     { label: 'Review', start: totalSteps - 1, size: 1 }
   ]);
+  // Progress counts rail stage groups (11), matching the sidebar —
+  // not internal flow steps (25 incl. recovery stages).
+  const filledGroups = $derived(groups.filter((g, gi) => (gi === 0 ? measureFilled === g.size : stageFilled(g.start))).length);
   const activeGroup = $derived(groups.findIndex((g) => step >= g.start && step < g.start + g.size));
   const measureFilled = $derived(stages.slice(0, 7).filter((_, i) => stageFilled(i)).length);
   const headerNum = $derived(
@@ -201,6 +203,13 @@ import FireBold from '~icons/solar/fire-bold';
   let sameArm = $state(true);
   let sameThigh = $state(true);
   const localeUnits = defaultUnitsForLocale();
+  // Scale extras grouped semantically in 2-col row pairs:
+  // fat (body fat % + subcutaneous %, then visceral + water %),
+  // lean composition % (protein + skeletal muscle), mass (muscle + bone).
+  const SCALE_EXTRA_ORDER: FitMetricKey[] = ['bodyFatPct', 'subcutaneousFatPct', 'visceralFat', 'waterPct', 'proteinPct', 'skeletalMusclePct', 'muscleMassKg', 'boneMassKg'];
+  const scaleExtras = $derived(
+    stages[0].keys.slice(1).map((k) => FIT_METRIC_BY_KEY.get(k)!).sort((a, b) => SCALE_EXTRA_ORDER.indexOf(a.key) - SCALE_EXTRA_ORDER.indexOf(b.key))
+  );
   let weightOverride = $state<'kg' | 'lb' | null>(null);
   let tapeOverride = $state<'cm' | 'in' | null>(null);
   let distanceOverride = $state<'km' | 'mi' | null>(null);
@@ -222,10 +231,15 @@ import FireBold from '~icons/solar/fire-bold';
   let timerMode = $state<'up' | 'down' | 'prep' | null>(null);
   let timerStartedAt = 0;
   let prepSec = $state(0);
-  let audioOn = $state(true);
+  // Countdown voice is always on here; the on/off preference belongs
+  // in Config (global sound setting), not on the Fit Test timer row.
+  const audioOn = true;
   let pendingStart: (() => void) | null = null;
 
   function stopTimer() {
+    // Stop means silent: pause any voice clip still playing, not just
+    // the interval that would have triggered the next one.
+    stopCountdownSounds();
     if (timerHandle) clearInterval(timerHandle);
     timerHandle = null;
     timerRunning = false;
@@ -275,11 +289,13 @@ import FireBold from '~icons/solar/fire-bold';
         const elapsed = sec - timerSec;
         if (elapsed > 0 && elapsed % 10 === 0 && timerSec > 0) tickBeep(880, 0.06);
         if (timerSec === 0) {
-          tickBeep(1320, 0.25);
           recordTiming(timerKey);
           timerKey = null;
           timerStartedAt = 0;
+          // Silence first, then the completion beep — stopTimer now
+          // stops sound, so beeping before it would cut the cue off.
           stopTimer();
+          tickBeep(1320, 0.25);
           void persistDraft();
         }
       }, 1000);
@@ -681,6 +697,10 @@ import FireBold from '~icons/solar/fire-bold';
         <span class="scr-num">{#if gi === 0 ? measureFilled === g.size : stageFilled(g.start)}<CheckBold class="app-icon" width="14" height="14" aria-hidden="true" />{:else}{gi + 1}{/if}</span><span>{g.label}{gi === 0 ? ` · ${measureFilled}/7` : ''}</span>
       </button>
     {/each}
+    <div class="fit-rail-progress">
+      <div class="sub">{filledGroups} of {groups.length} stages filled</div>
+      <span class="coin-stack" aria-hidden="true">{#each Array(10) as _, i}<span class="coin {i < Math.round(((filledGroups / groups.length) * 100) / 10) ? 'on' : ''}"></span>{/each}</span>
+    </div>
   {/snippet}
   {#snippet fitPreview()}
     {#if step < 7}
@@ -714,6 +734,18 @@ import FireBold from '~icons/solar/fire-bold';
       </div>
       <div class="activity-media fit-media-grow">
         <img class="mascot mascot-anim-img" src={perfArt(metric.key)} width="480" height="480" loading="lazy" decoding="async" alt="" aria-hidden="true" />
+        {#if metric.levels}
+          <div class="fit-level-nav" role="group" aria-label="Exercise level">
+            <button class="fit-level-arrow" disabled={(draftLevels[metric.key] ?? 0) <= 0} onclick={() => stepLevel(metric, -1)} aria-label="Previous level">‹</button>
+            <div class="fit-level-dots">
+              {#each metric.levels as lv, li (lv)}
+                <button class="fit-level-dot {(draftLevels[metric.key] ?? -1) === li ? 'on' : ''}" onclick={() => selectLevel(metric, li)} aria-current={(draftLevels[metric.key] ?? -1) === li ? 'true' : undefined} aria-label={`Level ${li}: ${lv}`}>{li}</button>
+              {/each}
+            </div>
+            <button class="fit-level-arrow" disabled={(draftLevels[metric.key] ?? 0) >= metric.levels.length - 1} onclick={() => stepLevel(metric, 1)} aria-label="Next level">›</button>
+          </div>
+          <div class="fit-level-name">Level {draftLevels[metric.key] ?? '—'}{draftLevels[metric.key] != null ? ` · ${metric.levels[draftLevels[metric.key]!]}` : ' · pick your level'}</div>
+        {/if}
       </div>
     {:else if flowStep && flowStep.kind === 'recover'}
       {const metric = $derived(flowStep.metric)}
@@ -733,7 +765,7 @@ import FireBold from '~icons/solar/fire-bold';
         {#if headerNum}<div class="surya-pose-num" aria-hidden="true">{headerNum.n}<span>/{headerNum.total}</span></div>{/if}
         <div class="surya-pose-titles">
           <h3 class="surya-sanskrit">Review</h3>
-          <div class="surya-english">{filledStages} of {totalSteps} steps filled</div>
+          <div class="surya-english">{filledGroups} of {groups.length} stages filled</div>
           <p class="surya-pose-cue">Blank = skipped, no judgment.</p>
         </div>
         <span class="surya-breath">review</span>
@@ -757,19 +789,20 @@ import FireBold from '~icons/solar/fire-bold';
     {#if lastSavedAt}<div class="sub" role="status" style="margin-bottom:8px">Saved on this device · {new Date(lastSavedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}{storeProtected ? ' · storage protected' : ''}</div>{/if}
     {#if step < 7}
       {#if stages[step].label === 'Scale'}
-        <div class="seg" role="group" aria-label="Weight unit">
+        <div class="seg fit-seg-lock" role="group" aria-label="Weight unit">
           <button class={weightUnit === 'lb' ? 'on' : ''} onclick={() => setWeightUnit('lb')}>lb</button>
           <button class={weightUnit === 'kg' ? 'on' : ''} onclick={() => setWeightUnit('kg')}>kg</button>
         </div>
-        <label class="fit-field">Weight ({displayUnit(FIT_METRIC_BY_KEY.get('weightKg')!)})
-          <input type="number" inputmode="decimal" step="0.1" bind:value={draft.weightKg} onchange={() => void persistDraft()} placeholder="—" />
+        <label class="fit-field">Weight
+          <span class="fit-input-wrap"><input type="number" inputmode="decimal" step="0.1" bind:value={draft.weightKg} onchange={() => void persistDraft()} placeholder="—" /><span class="fit-unit" aria-hidden="true">{displayUnit(FIT_METRIC_BY_KEY.get('weightKg')!)}</span></span>
         </label>
-        {#each stages[step].keys.slice(1) as key (key)}
-          {const metric = FIT_METRIC_BY_KEY.get(key)!}
-          <label class="fit-field">{metric.label} ({displayUnit(metric)})
-            <input type="number" inputmode="decimal" step={metric.step} bind:value={draft[metric.key]} onchange={() => void persistDraft()} placeholder="—" />
-          </label>
-        {/each}
+        <div class="fit-grid2">
+          {#each scaleExtras as metric (metric.key)}
+            <label class="fit-field">{metric.label}
+              <span class="fit-input-wrap"><input type="number" inputmode="decimal" step={metric.step} bind:value={draft[metric.key]} onchange={() => void persistDraft()} placeholder="—" /><span class="fit-unit" aria-hidden="true">{displayUnit(metric)}</span></span>
+            </label>
+          {/each}
+        </div>
         {#if draftStr('weightKg') && draftStr('bodyFatPct')}
           {const comp = $derived.by(() => {
             const kgVal = fromDisplay(FIT_METRIC_BY_KEY.get('weightKg')!, draftStr('weightKg'));
@@ -785,25 +818,25 @@ import FireBold from '~icons/solar/fire-bold';
         {const lm = $derived(FIT_METRIC_BY_KEY.get(stages[step].keys[0])!)}
         {const rm = $derived(FIT_METRIC_BY_KEY.get(stages[step].keys[1])!)}
         {const isArm = $derived(stages[step].label === 'Arm')}
-        <div class="seg" role="group" aria-label="Tape unit">
+        <div class="seg fit-seg-lock" role="group" aria-label="Tape unit">
           <button class={tapeUnit === 'in' ? 'on' : ''} onclick={() => setTapeUnit('in')}>inches</button>
           <button class={tapeUnit === 'cm' ? 'on' : ''} onclick={() => setTapeUnit('cm')}>cm</button>
         </div>
-        <label class="fit-field">{lm.label} ({displayUnit(lm)})
-          <input type="number" inputmode="decimal" step="0.5" bind:value={draft[lm.key]} onchange={() => void persistDraft()} placeholder="—" />
+        <label class="fit-field">{lm.label}
+          <span class="fit-input-wrap"><input type="number" inputmode="decimal" step="0.5" bind:value={draft[lm.key]} onchange={() => void persistDraft()} placeholder="—" /><span class="fit-unit" aria-hidden="true">{displayUnit(lm)}</span></span>
         </label>
         <label class="fit-same"><input type="checkbox" checked={isArm ? sameArm : sameThigh} onchange={(e) => { if (isArm) sameArm = e.currentTarget.checked; else sameThigh = e.currentTarget.checked; }} /> Same as left</label>
-        <label class="fit-field">{rm.label} ({displayUnit(rm)})
-          <input type="number" inputmode="decimal" step="0.5" bind:value={draft[rm.key]} onchange={() => void persistDraft()} disabled={isArm ? sameArm : sameThigh} placeholder={(isArm ? sameArm : sameThigh) ? 'Same as left' : '—'} />
+        <label class="fit-field">{rm.label}
+          <span class="fit-input-wrap"><input type="number" inputmode="decimal" step="0.5" bind:value={draft[rm.key]} onchange={() => void persistDraft()} disabled={isArm ? sameArm : sameThigh} placeholder={(isArm ? sameArm : sameThigh) ? 'Same as left' : '—'} /><span class="fit-unit" aria-hidden="true">{displayUnit(rm)}</span></span>
         </label>
       {:else}
         {const metric = $derived(FIT_METRIC_BY_KEY.get(stages[step].keys[0])!)}
-        <div class="seg" role="group" aria-label="Tape unit">
+        <div class="seg fit-seg-lock" role="group" aria-label="Tape unit">
           <button class={tapeUnit === 'in' ? 'on' : ''} onclick={() => setTapeUnit('in')}>inches</button>
           <button class={tapeUnit === 'cm' ? 'on' : ''} onclick={() => setTapeUnit('cm')}>cm</button>
         </div>
-        <label class="fit-field">{metric.label} ({displayUnit(metric)})
-          <input type="number" inputmode="decimal" step={metric.step} bind:value={draft[metric.key]} onchange={() => void persistDraft()} placeholder="—" />
+        <label class="fit-field">{metric.label}
+          <span class="fit-input-wrap"><input type="number" inputmode="decimal" step={metric.step} bind:value={draft[metric.key]} onchange={() => void persistDraft()} placeholder="—" /><span class="fit-unit" aria-hidden="true">{displayUnit(metric)}</span></span>
         </label>
       {/if}
     {:else if flowStep && flowStep.kind === 'perf'}
@@ -813,14 +846,12 @@ import FireBold from '~icons/solar/fire-bold';
         <div class="row" style="flex-wrap:wrap">
           <button class="btn" onclick={() => startCountdown(metric.timerSec ?? 60, metric.key)} disabled={timerRunning}><PlayBold class="app-icon" width="1em" height="1em" aria-hidden="true" /> Start AMRAP · {metric.timerSec}s</button>
           <button class="btn2" onclick={() => stopAmrap(metric.key)} disabled={!timerRunning}>Stop</button>
-          <button class="btn2" onclick={() => (audioOn = !audioOn)} aria-label="Toggle countdown sound">{audioOn ? 'Sound on' : 'Muted'}</button>
         </div>
       {:else if metric.timerSec === 0}
         <div class="fit-timer" aria-live="polite">{timerMode === 'prep' ? `Ready… ${prepSec}s` : `${timerSec}s`}</div>
         <div class="row" style="flex-wrap:wrap">
           <button class="btn" onclick={() => startCountUp(metric.key)} disabled={timerRunning}><PlayBold class="app-icon" width="1em" height="1em" aria-hidden="true" /> Start timer</button>
           <button class="btn2" onclick={() => stopCountUpInto(metric.key)} disabled={!timerRunning}>Stop &amp; record</button>
-          <button class="btn2" onclick={() => (audioOn = !audioOn)} aria-label="Toggle countdown sound">{audioOn ? 'Sound on' : 'Muted'}</button>
         </div>
       {/if}
       {#if metric.target}
@@ -844,33 +875,19 @@ import FireBold from '~icons/solar/fire-bold';
           <button class={draftMileIndoor ? 'on' : ''} onclick={() => setMileVariant(true)}>Indoor</button>
           <button class={!draftMileIndoor ? 'on' : ''} onclick={() => setMileVariant(false)}>Outdoor</button>
         </div>
-        <div class="seg" role="group" aria-label="Speed unit">
+        <div class="seg fit-seg-lock" role="group" aria-label="Speed unit">
           <button class={distanceUnit === 'mi' ? 'on' : ''} onclick={() => setDistanceUnit('mi')}>mph</button>
           <button class={distanceUnit === 'km' ? 'on' : ''} onclick={() => setDistanceUnit('km')}>km/h</button>
         </div>
-        <label class="fit-field">Speed ({speedLabel(distanceUnit)})
-          <input type="number" inputmode="decimal" step="0.1" bind:value={draftMileSpeed} onchange={() => { composeMileVariant(); void persistDraft(); }} placeholder="4" />
+        <label class="fit-field">Speed
+          <span class="fit-input-wrap"><input type="number" inputmode="decimal" step="0.1" bind:value={draftMileSpeed} onchange={() => { composeMileVariant(); void persistDraft(); }} placeholder="4" /><span class="fit-unit" aria-hidden="true">{speedLabel(distanceUnit)}</span></span>
         </label>
       {:else}
-        <label class="fit-field">{metric.label} ({metric.unit})
-          <input type="number" inputmode="decimal" step={metric.step} bind:value={draft[metric.key]} onchange={() => void persistDraft()} placeholder="Skip = leave blank" />
+        <label class="fit-field">{metric.label}
+          <span class="fit-input-wrap"><input type="number" inputmode="decimal" step={metric.step} bind:value={draft[metric.key]} onchange={() => void persistDraft()} placeholder="Skip = leave blank" /><span class="fit-unit" aria-hidden="true">{metric.unit}</span></span>
         </label>
       {/if}
-      {#if metric.levels}
-        <div class="fit-level">
-          <div class="sub">Level {draftLevels[metric.key] ?? '—'}{draftLevels[metric.key] != null ? ` · ${metric.levels[draftLevels[metric.key]!]}` : ' · select the level you performed'}</div>
-          <div class="row" style="flex-wrap:wrap;align-items:center">
-            <button class="btn2" disabled={(draftLevels[metric.key] ?? 0) <= 0} onclick={() => stepLevel(metric, -1)} aria-label="Previous level">←</button>
-            <button class="btn2" disabled={(draftLevels[metric.key] ?? 0) >= metric.levels.length - 1} onclick={() => stepLevel(metric, 1)} aria-label="Next level">→</button>
-            <span class="sub">Level 0 = entry · {metric.levels.length - 1} = top</span>
-          </div>
-          <div class="row" style="flex-wrap:wrap">
-            {#each metric.levels as lv, li (lv)}
-              <button class="btn2 level-dot {(draftLevels[metric.key] ?? -1) === li ? 'on' : ''}" onclick={() => selectLevel(metric, li)} aria-label={`Level ${li}: ${lv}`}>{li}</button>
-            {/each}
-          </div>
-        </div>
-      {:else if metric.variantHint && metric.key !== 'mileSec'}
+      {#if metric.variantHint && metric.key !== 'mileSec'}
         <label class="fit-field">Variant
           <input type="text" bind:value={draftVariants[metric.key]} onchange={() => void persistDraft()} placeholder={metric.variantHint} />
         </label>
@@ -878,8 +895,8 @@ import FireBold from '~icons/solar/fire-bold';
     {:else if flowStep && flowStep.kind === 'recover'}
       {const metric = $derived(flowStep.metric)}
       <div class="sub">Rest until your heart rate is back near resting{restingBpm ? ` (${restingBpm} bpm)` : ''} — then enter it.</div>
-      <label class="fit-field">Heart rate now (bpm)
-        <input type="number" inputmode="numeric" bind:value={draftPostHr[metric.key]} onchange={() => void persistDraft()} placeholder="—" />
+      <label class="fit-field">Heart rate now
+        <span class="fit-input-wrap"><input type="number" inputmode="numeric" bind:value={draftPostHr[metric.key]} onchange={() => void persistDraft()} placeholder="—" /><span class="fit-unit" aria-hidden="true">bpm</span></span>
       </label>
       {#if postHrState(metric.key)}<div class="sub" role="status">{postHrState(metric.key)}</div>{/if}
     {:else}
@@ -898,8 +915,9 @@ import FireBold from '~icons/solar/fire-bold';
     preview={fitPreview}
     side={fitSide}
     eyebrow={baseline ? 'Weekly Fit Test' : 'Baseline Fit Test'}
-    progressLabel={`${filledStages} of ${totalSteps} steps filled`}
-    progressPct={(filledStages / totalSteps) * 100}
+    progressLabel={`${filledGroups} of ${groups.length} stages filled`}
+    progressPct={(filledGroups / groups.length) * 100}
+    hideProgress
     primaryLabel={step < totalSteps - 1 ? 'Next' : 'Save check-in'}
     onPrimary={step < totalSteps - 1 ? () => goStep(step + 1) : save}
     hint={step === totalSteps - 1 ? 'Blank = skipped, no judgment.' : undefined}

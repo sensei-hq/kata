@@ -2,8 +2,9 @@
   /** On/off interval timer (Tabata & friends) layered over a looping
    * chibi animation: prep → work/rest rounds with beeps on phase
    * changes, auto-complete at the total. Parent logs the session. */
+  import { onDestroy } from 'svelte';
   import { intervalTotalSec, phaseAt, type IntervalConfig } from '$lib/intervals';
-  import { playCountdownNumber } from '$lib/sound';
+  import { playCountdownNumber, stopCountdownSounds } from '$lib/sound';
 
   let {
     config,
@@ -99,13 +100,20 @@
     if (!running) return;
     elapsedBase = elapsed;
     running = false;
+    stopCountdownSounds();
   }
   function reset() {
     running = false;
     elapsedBase = 0;
     fired = false;
     lastPhaseKey = '';
+    stopCountdownSounds();
   }
+  function toggleMute() {
+    muted = !muted;
+    if (muted) stopCountdownSounds();
+  }
+  onDestroy(() => stopCountdownSounds());
   function mmss(sec: number): string {
     const s = Math.max(0, Math.ceil(sec));
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -149,7 +157,7 @@
       <button class="btn" onclick={start}>{phase.phase === 'done' ? 'Again' : elapsed > 0 ? 'Resume' : 'Start'}</button>
     {/if}
     <button class="btn2" onclick={reset}>Reset</button>
-    <button class="btn2" aria-pressed={!muted} onclick={() => (muted = !muted)}>{muted ? 'Sound off' : 'Sound on'}</button>
+    <button class="btn2" aria-pressed={!muted} onclick={toggleMute}>{muted ? 'Sound off' : 'Sound on'}</button>
   </div>
   <div class="sub" style="margin-top:8px">{config.workSec}s work · {config.restSec}s rest · {config.rounds} rounds · {mmss(total)} total</div>
 </div>

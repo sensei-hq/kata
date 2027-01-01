@@ -19,7 +19,7 @@
     DEFAULT_GAP_SEC, DEFAULT_STAGE_SEC, SET_REST_SEC, animSecFor, nextGapSec,
     repPosition, stagePosition
   } from '$lib/cadence';
-  import { playCountdownNumber, PREP_SEC } from '$lib/sound';
+  import { playCountdownNumber, stopCountdownSounds, PREP_SEC } from '$lib/sound';
   import { resolveUnits, systemForUnits, unitsForSystem, type UnitsPref } from '$lib/units';
   import { SURYA_REFERENCE_URL, leadLegForRound } from '$lib/surya';
   import { LOAD_OPTIONS, composeLoad, splitLoad } from '$lib/load';
@@ -538,11 +538,15 @@ import DangerBold from '~icons/solar/danger-bold';
   let stageCountdown = $state<number | null>(null);
   let stageCountTimer: ReturnType<typeof setInterval> | null = null;
   let prepAction: (() => void) | null = null;
-  function cancelStageCountdown() {
+  function cancelStageCountdown(silence = true) {
     if (stageCountTimer) clearInterval(stageCountTimer);
     stageCountTimer = null;
     stageCountdown = null;
     prepAction = null;
+    // Cancelling on purpose (toggle off, leaving the screen) silences
+    // the voice clip mid-word; the natural finish passes false and
+    // plays the start cue after cancelling instead.
+    if (silence) stopCountdownSounds();
   }
   /** Every setup Start (staged, single exercise, Les Mills): a voiced
    * 10-second Ready countdown (10…1 + start cue), then the action runs. */
@@ -560,11 +564,13 @@ import DangerBold from '~icons/solar/danger-bold';
         return;
       }
       stageCountdown = (stageCountdown ?? 1) - 1;
-      playCountdownNumber(stageCountdown);
       if (stageCountdown <= 0) {
         const a = prepAction ?? startExercise;
-        cancelStageCountdown();
+        cancelStageCountdown(false);
+        playCountdownNumber(0);
         a();
+      } else {
+        playCountdownNumber(stageCountdown);
       }
     }, 1000);
   }

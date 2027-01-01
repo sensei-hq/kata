@@ -100,8 +100,47 @@ test('interrupted fit test persists up to plank, dead hang opens at zero, reload
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Scale' }).first()).toBeVisible();
   await advanceTo(page, 'Plank hold');
-  const plankVal = await page.getByRole('spinbutton', { name: 'Plank hold (sec)' }).inputValue();
+  // Unit is an in-field badge (aria-hidden), not part of the label.
+  const plankVal = await page.getByRole('spinbutton', { name: /Plank hold/ }).inputValue();
   expect(Number(plankVal)).toBeGreaterThanOrEqual(1);
+});
+
+test('side header pinned at top, no sound toggle, Stop during countdown silences voice', async ({ page }) => {
+  await page.goto('/fit-test');
+  await expect(page.getByRole('heading', { name: 'Scale' }).first()).toBeVisible();
+  await page.locator('input[type="number"]').first().fill('80');
+  await advanceTo(page, 'Plank hold');
+
+  // Header (Weekly/Baseline Fit Test + Saved line) sits at the top of
+  // the right column, not vertically centered with the controls.
+  const offset = await page.evaluate(() => {
+    const side = document.querySelector('.fit-h .start-side')?.getBoundingClientRect();
+    const head = document.querySelector('.fit-h .start-side > .tag')?.getBoundingClientRect();
+    return side && head ? head.top - side.top : -1;
+  });
+  expect(offset).toBeGreaterThanOrEqual(0);
+  expect(offset).toBeLessThan(40);
+  await expect(page.getByText(/Saved on this device/).first()).toBeVisible();
+
+  // Sound toggle lives in Config, not on the Fit Test timer row.
+  await expect(page.getByRole('button', { name: /Sound on|Muted/ })).toHaveCount(0);
+
+  // Stop during the voiced ready countdown must silence the clip
+  // (pause() called on the playing audio), not just stop the timer.
+  await page.evaluate(() => {
+    const w = window as unknown as { __audioPauses: number };
+    w.__audioPauses = 0;
+    const orig = HTMLAudioElement.prototype.pause;
+    HTMLAudioElement.prototype.pause = function () { w.__audioPauses += 1; return orig.call(this); };
+  });
+  await page.getByRole('button', { name: 'Start timer' }).click();
+  await expect(page.locator('.fit-timer').first()).toContainText('Ready');
+  await page.waitForTimeout(1500);
+  await page.getByRole('button', { name: 'Stop & record' }).click();
+  await expect.poll(
+    () => page.evaluate(() => (window as unknown as { __audioPauses: number }).__audioPauses),
+    { timeout: 5000 }
+  ).toBeGreaterThanOrEqual(1);
 });
 
 test('mile walk accepts mm:ss, shows mph, persists seconds', async ({ page }) => {
@@ -111,7 +150,7 @@ test('mile walk accepts mm:ss, shows mph, persists seconds', async ({ page }) =>
   await page.getByPlaceholder('17:00').fill('17:00');
   await expect(page.getByText(/mph over 1 mile/)).toBeVisible();
   await page.getByRole('button', { name: 'Outdoor' }).click();
-  await page.getByLabel(/Speed \(mph\)/).fill('4');
+  await page.getByRole('spinbutton', { name: 'Speed', exact: true }).fill('4');
   await advanceTo(page, 'Review');
   await expect.poll(async () => {
     const rows = await readCheckIns(page);

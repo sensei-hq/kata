@@ -1098,7 +1098,14 @@ textarea { font: inherit; }
 .activity-stage { display: flex; flex-direction: column; gap: 14px; }
 .activity-media { position: relative; text-align: center; min-width: 0; }
 .activity-media img { width: min(100%, 420px); height: auto; }
-.fit-media-grow { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0; }
+.fit-media-grow { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0; position: relative; }
+.fit-level-nav { position: absolute; top: 10px; right: 10px; z-index: 2; display: flex; align-items: center; gap: 4px; padding: 4px 6px; border-radius: 999px; border: 1px solid var(--border); background: rgb(var(--c-surface) / 0.82); backdrop-filter: blur(6px); }
+.fit-level-arrow { width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--border); background: transparent; color: inherit; font-size: 15px; line-height: 1; cursor: pointer; }
+.fit-level-arrow:disabled { opacity: 0.35; cursor: default; }
+.fit-level-dots { display: flex; gap: 3px; }
+.fit-level-dot { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--border); background: transparent; color: inherit; font-size: 11px; cursor: pointer; }
+.fit-level-dot.on { background: var(--acc); border-color: var(--acc); color: #fff; }
+.fit-level-name { position: absolute; top: 12px; left: 12px; z-index: 2; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: rgb(var(--c-surface) / 0.82); backdrop-filter: blur(6px); font-size: 12px; }
 .fit-media-grow img { max-height: 100%; object-fit: contain; }
 .onboard-gate { position: fixed; inset: 0; z-index: 60; background: var(--bg); overflow-y: auto; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding: 32px 18px 48px; }
 .onboard-gate > * { width: min(440px, 100%); }
@@ -1352,9 +1359,30 @@ textarea { font: inherit; }
 .start-main .activity-media { flex: 1; min-height: 0; }
 .start-side {
   grid-area: side; display: flex; flex-direction: column;
-  justify-content: safe center; min-width: 0; padding-top: 8px;
+  /* Center short stacks via auto margins (collapse to 0 when the
+     content overflows) — justify-content:center clips the TOP of
+     tall stacks above the scrollport (unit selector hidden). */
+  justify-content: flex-start; min-width: 0; padding-top: 8px;
   overflow-y: auto;
 }
+.start-side > :first-child { margin-top: auto; }
+.start-side > :last-child { margin-bottom: auto; }
+.fit-seg-lock { position: sticky; top: 0; z-index: 3; flex: none; }
+.fit-rail-progress { margin-top: auto; padding-top: 14px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+/* Fit Test: the Weekly/Baseline eyebrow + Saved line are the header
+   of the right column — pinned to its top, not vertically centered
+   with the controls like the activity start stack. */
+.fit-h .start-side > :first-child { margin-top: 0; }
+.fit-rail-progress .sub { white-space: nowrap; }
+.fit-rail-progress .coin-stack { flex: none; }
+.start-side { scroll-padding-top: 44px; }
+.fit-grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 10px; }
+.fit-grid2 .fit-field { min-width: 0; }
+.fit-input-wrap { position: relative; display: block; }
+/* Unit marker lives inside the value field ([%] / [lb] / [bpm] …)
+   instead of repeating "(unit)" in every label. */
+.fit-input-wrap input { width: 100%; padding-right: 56px; }
+.fit-unit { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 12px; font-weight: 700; color: var(--muted); pointer-events: none; }
 .start-side .activity-controls { display: flex; flex-direction: column; min-height: 0; }
 .start-count { font-family: var(--f-display); font-size: 84px; line-height: 1; text-align: center; color: var(--acc-2); font-variant-numeric: tabular-nums; }
 .start-progress { margin-top: 14px; }

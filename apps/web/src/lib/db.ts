@@ -213,6 +213,19 @@ export async function reassignUserId(from: string, to: string): Promise<void> {
   }
 }
 
+/** Erase every local record owned by a user (delete account).
+ * Singleton setting rows without a userId (shared device prefs)
+ * stay; everything stamped with the user id goes. */
+export async function eraseUserData(userId: string): Promise<void> {
+  for (const store of STORES) {
+    const rows = await db.getAll<{ id: string; userId?: string }>(store);
+    for (const r of rows) {
+      if (r.userId === userId) await db.remove(store, r.id);
+    }
+  }
+  await deleteProfilePhoto(userId);
+}
+
 /** Profile pictures chosen by upload: device-local blobs keyed by
  * user id (like avatarPhoto — never exported). */
 export async function saveProfilePhoto(userId: string, blob: Blob): Promise<void> {

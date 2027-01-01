@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { buildProfile, buildUserIdMap, findProfileForSession, heightLabel, remapRecordUserIds, sessionKeyFor, sexBaseForProfile, userIdForEmail, validateProfileInput, type ProfileInput } from './profile';
+import { buildProfile, buildUserIdMap, findProfileForSession, gateStateFor, heightLabel, remapRecordUserIds, sessionKeyFor, sexBaseForProfile, userIdForEmail, validateProfileInput, type GateInput, type ProfileInput } from './profile';
 
 const valid: ProfileInput = { name: 'Jerry', email: 'jerry@example.com', gender: 'male', ageYears: 42, heightCm: 175 };
 
@@ -154,5 +154,35 @@ describe('wizard preferences', () => {
   test('blank allergies are stored as undefined', () => {
     const p = buildProfile({ ...wizardInput, allergies: '   ' }, 'u-wiz', 5000);
     expect(p.allergies).toBeUndefined();
+  });
+});
+
+describe('gateStateFor', () => {
+  const base: GateInput = {
+    loaded: true, hasProfile: false, authConfirmedNoProfile: false,
+    linkSent: false, linkFailed: false, supabaseEnabled: true
+  };
+  test('not loaded yet is loading, whatever else is true', () => {
+    expect(gateStateFor({ ...base, loaded: false, hasProfile: true })).toBe('loading');
+    expect(gateStateFor({ ...base, loaded: false })).toBe('loading');
+  });
+  test('a resolved profile opens the app', () => {
+    expect(gateStateFor({ ...base, hasProfile: true })).toBe('app');
+    expect(gateStateFor({ ...base, hasProfile: true, linkSent: true })).toBe('app');
+  });
+  test('signed-in with no profile anywhere is onboarding (post-auth only)', () => {
+    expect(gateStateFor({ ...base, authConfirmedNoProfile: true })).toBe('onboarding');
+    // Stale link-sent flag never beats a completed sign-in.
+    expect(gateStateFor({ ...base, authConfirmedNoProfile: true, linkSent: true })).toBe('onboarding');
+  });
+  test('link sent and still signed out is waiting, never the form', () => {
+    expect(gateStateFor({ ...base, linkSent: true })).toBe('link-waiting');
+  });
+  test('failed link falls back to local setup only when no email service exists', () => {
+    expect(gateStateFor({ ...base, linkFailed: true, supabaseEnabled: false })).toBe('local-setup');
+    expect(gateStateFor({ ...base, linkFailed: true, supabaseEnabled: true })).toBe('signed-out');
+  });
+  test('default signed-out shows the sign-in gate', () => {
+    expect(gateStateFor(base)).toBe('signed-out');
   });
 });

@@ -10,6 +10,9 @@ interface AssetsFetcher {
 interface Env {
   ASSETS: AssetsFetcher;
   YT_API_KEY?: string;
+  SUPABASE_URL?: string;
+  SUPABASE_PUBLISHABLE_KEY?: string;
+  SUPABASE_SECRET_KEY?: string;
 }
 
 const UPSTREAM = 'https://www.googleapis.com/youtube/v3';
@@ -36,10 +39,41 @@ async function ytProxy(request: Request, env: Env): Promise<Response> {
   });
 }
 
+/** DELETE /api/account: verify the caller's Supabase JWT, then
+ * delete that auth user via the admin API. The secret key stays
+ * server-side (Worker secret); unconfigured -> 503. */
+async function accountDelete(request: Request, env: Env): Promise<Response> {
+  if (!env.SUPABASE_SECRET_KEY || !env.SUPABASE_URL) {
+    return Response.json({ error: 'account deletion not configured' }, { status: 503 });
+  }
+  const auth = request.headers.get('authorization') ?? '';
+  const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
+  if (!token) return Response.json({ error: 'unauthorized' }, { status: 401 });
+  const key = env.SUPABASE_PUBLISHABLE_KEY ?? env.SUPABASE_SECRET_KEY;
+  const who = await fetch(`${env.SUPABASE_URL}/auth/v1/user`, {
+    headers: { apikey: key, authorization: `Bearer ${token}` }
+  });
+  if (!who.ok) return Response.json({ error: 'unauthorized' }, { status: 401 });
+  const user = (await who.json().catch(() => null)) as { id?: string } | null;
+  if (!user?.id) return Response.json({ error: 'unauthorized' }, { status: 401 });
+  const del = await fetch(`${env.SUPABASE_URL}/auth/v1/admin/users/${user.id}`, {
+    method: 'DELETE',
+    headers: { apikey: env.SUPABASE_SECRET_KEY, authorization: `Bearer ${env.SUPABASE_SECRET_KEY}` }
+  });
+  if (!del.ok) return Response.json({ error: 'delete failed' }, { status: 502 });
+  return Response.json({ ok: true });
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    if (new URL(request.url).pathname.startsWith('/api/yt/')) {
+    const path = new URL(request.url).pathname;
+    if (path.startsWith('/api/yt/')) {
       return ytProxy(request, env);
+    }
+    if (path === '/api/account') {
+      return request.method === 'DELETE'
+        ? accountDelete(request, env)
+        : Response.json({ error: 'method not allowed' }, { status: 405 });
     }
     return env.ASSETS.fetch(request);
   }

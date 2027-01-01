@@ -39,7 +39,7 @@
 <div class="card onboard-card">
   <div class="eyebrow">Kata</div>
   <h1>Sign <em>in</em></h1>
-  <div class="sub">Pick your profile, or sign in with your email. A new email gets the one-time setup.</div>
+  <div class="sub">Pick your profile on this device, or sign in with your email — we'll send you a sign-in link.</div>
   {#if profiles.length}
     <div class="login-profiles">
       {#each profiles as p (p.userId)}

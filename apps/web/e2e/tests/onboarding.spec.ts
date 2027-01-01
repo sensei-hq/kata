@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { completeMagicLinkSignIn, interceptAuthApi } from './simAuth';
 
 // Sign-in + onboarding (real first run — this spec deliberately
 // imports '@playwright/test' instead of './fixtures' so no session
@@ -29,10 +30,15 @@ async function waitProfile(page: import('@playwright/test').Page, gender: string
 }
 
 async function completeOnboarding(page: import('@playwright/test').Page) {
+  await interceptAuthApi(page);
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
   await page.getByPlaceholder('you@example.com').fill('test@example.com');
   await page.getByRole('button', { name: 'Continue' }).click();
+  // Link requested: waiting state only — setup comes after sign-in.
+  await expect(page.getByText(/sign-in link to test@example\.com/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Quick setup' })).toHaveCount(0);
+  await completeMagicLinkSignIn(page, 'test@example.com');
   await expect(page.getByRole('heading', { name: 'Quick setup' })).toBeVisible();
   await expect(page.getByPlaceholder('you@example.com')).toHaveValue('test@example.com');
   await page.getByPlaceholder('Your name').fill('Test User');
@@ -80,6 +86,25 @@ test('logout returns to sign-in; tapping the known profile logs back in', async 
   await page.locator('.login-profile').first().click();
   await expect(page.getByRole('heading', { name: 'Sign in' })).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.getItem('kata-session'))).toBe('test@example.com');
+});
+
+test('delete profile & data erases the user and returns to sign-in', async ({ page }) => {
+  await completeOnboarding(page);
+  await page.goto('/settings');
+  await page.getByRole('button', { name: 'Delete profile & data' }).click();
+  await page.getByRole('button', { name: 'Delete everything' }).click();
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await expect(page.locator('.login-profile')).toHaveCount(0);
+  const remaining = await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((res, rej) => { const r = indexedDB.open('kata'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+    const rows = await new Promise<Array<{ email?: string }>>((res, rej) => { const r = db.transaction('profiles').objectStore('profiles').getAll(); r.onsuccess = () => res(r.result as Array<{ email?: string }>); r.onerror = () => rej(r.error); });
+    db.close();
+    return rows.filter((x) => x.email === 'test@example.com').length;
+  });
+  expect(remaining).toBe(0);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Primary' })).toHaveCount(0);
 });
 
 test('settings profile gender edit switches fit-test art to Lin', async ({ page }) => {

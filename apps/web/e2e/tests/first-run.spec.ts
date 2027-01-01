@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { completeMagicLinkSignIn, interceptAuthApi } from './simAuth';
 
 // First-run flow (clean origin, no seeded session/profile/plan —
 // imports '@playwright/test' directly): a new user starts with NO
@@ -11,10 +12,14 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function completeOnboarding(page: Page, email: string) {
+  await interceptAuthApi(page);
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
   await page.getByPlaceholder('you@example.com').fill(email);
   await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByText(/sign-in link to/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Quick setup' })).toHaveCount(0);
+  await completeMagicLinkSignIn(page, email);
   await expect(page.getByRole('heading', { name: 'Quick setup' })).toBeVisible();
   await page.getByPlaceholder('Your name').fill('First Timer');
   await page.getByRole('button', { name: /Male · Shao/ }).click();
@@ -98,9 +103,13 @@ test('baseline fit test drives a capability-matched starter plan with YouTube en
 });
 
 test('wizard answers persist on the profile', async ({ page }) => {
+  await interceptAuthApi(page);
   await page.goto('/');
   await page.getByPlaceholder('you@example.com').fill('wiz@kata.test');
   await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByText(/sign-in link to wiz@kata\.test/)).toBeVisible();
+  await completeMagicLinkSignIn(page, 'wiz@kata.test');
+  await expect(page.getByRole('heading', { name: 'Quick setup' })).toBeVisible();
   await page.getByPlaceholder('Your name').fill('Wizard User');
   await page.getByRole('button', { name: /Male · Shao/ }).click();
   await page.getByPlaceholder('Years').fill('30');

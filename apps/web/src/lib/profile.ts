@@ -153,6 +153,34 @@ export function remapRecordUserIds<T extends { userId?: string }>(records: T[], 
   return records.map((r) => (r.userId && map.has(r.userId) ? { ...r, userId: map.get(r.userId) } : r));
 }
 
+/** Which surface the auth gate shows. Signed out means sign-in
+ * ONLY: no nav chrome, no app views, on any route. The setup form
+ * appears solely (a) after sign-in completed and no profile exists
+ * anywhere (`onboarding`), or (b) when no email service exists at
+ * all and local setup is the only way to create a first profile
+ * (`local-setup`). Requesting a magic link is `link-waiting` —
+ * never the form. */
+export type GateState = 'loading' | 'signed-out' | 'link-waiting' | 'local-setup' | 'onboarding' | 'app';
+
+export interface GateInput {
+  loaded: boolean;
+  hasProfile: boolean;
+  /** Auth user confirmed signed in, but no profile found locally or remotely. */
+  authConfirmedNoProfile: boolean;
+  linkSent: boolean;
+  linkFailed: boolean;
+  supabaseEnabled: boolean;
+}
+
+export function gateStateFor(i: GateInput): GateState {
+  if (!i.loaded) return 'loading';
+  if (i.hasProfile) return 'app';
+  if (i.authConfirmedNoProfile) return 'onboarding';
+  if (i.linkSent) return 'link-waiting';
+  if (i.linkFailed && !i.supabaseEnabled) return 'local-setup';
+  return 'signed-out';
+}
+
 /** Resolve the active profile from a cached session key. */
 export function findProfileForSession(profiles: UserProfile[], key: string | null): UserProfile | null {
   if (!key) return null;

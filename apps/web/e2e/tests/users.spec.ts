@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { completeMagicLinkSignIn, interceptAuthApi } from './simAuth';
 
 // Multi-user full cycle on a shared device with dummy users Shao +
 // Lin plus Jerry's legacy local profile (no email, id 'profile' —
@@ -105,10 +106,14 @@ test('gate lists Shao, Lin and Jerry; tapping Lin signs in and sticks', async ({
 
 test('add a third profile from the gate, then switch between users', async ({ page }) => {
   await seedThreeUsers(page);
+  await interceptAuthApi(page);
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
   await page.getByPlaceholder('you@example.com').fill('zaid@kata.test');
   await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByText(/sign-in link to zaid@kata\.test/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Quick setup' })).toHaveCount(0);
+  await completeMagicLinkSignIn(page, 'zaid@kata.test');
   await expect(page.getByRole('heading', { name: 'Quick setup' })).toBeVisible();
   await page.getByPlaceholder('Your name').fill('Zaid');
   await page.getByRole('button', { name: /Male · Shao/ }).click();

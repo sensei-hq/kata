@@ -4,7 +4,7 @@
   import { buildLesMillsSchedule, DAILY_108, DAILY_TARGET_TOTAL, LESMILLS_EXERCISES, trackDisplayTitle, youtubeTrackFor, type ScheduleDay, type Track } from '$lib/seed';
   import { basisFromCorrection, classifyVideoCompletion, completedTrackIds, dayTotals, formatClock, formatDuration, partialTrackSessions, sessionStatus } from '$lib/logic';
   import { dateKey, formatDay, shiftDateKey } from '$lib/dates';
-  import { db, deleteAvatarPhoto, exportAll, importAll, loadAvatarPhoto, loadDietState, loadDirHandle, loadExerciseState, loadFitState, loadMediaLinks, loadPlanState, loadProfiles, reassignUserId, resetAll, saveAvatarPhoto, saveMediaLinks, saveDirHandle, saveUserProfile } from '$lib/db';
+  import { db, deleteAvatarPhoto, eraseUserData, exportAll, importAll, loadAvatarPhoto, loadDietState, loadDirHandle, loadExerciseState, loadFitState, loadMediaLinks, loadPlanState, loadProfiles, reassignUserId, resetAll, saveAvatarPhoto, saveMediaLinks, saveDirHandle, saveUserProfile } from '$lib/db';
   import { AVATAR_STAGES, activeDayCount, avatarSrc, clampStage, currentStreak, defaultAvatarSettings, stageInfo, suggestStage, type AvatarBase } from '$lib/avatar';
   import { ensureReadPermission, pickDirectory, readCover, readFile, supportsDirectoryPicker, type DirHandleLike } from '$lib/fsaccess';
   import { LIBRARY, LIB_CATEGORIES, LIB_VARIANT_ANIMS, type LibEntry } from '$lib/library';
@@ -60,7 +60,7 @@ import ConfettiBold from '~icons/solar/confetti-bold';
 import MoonBold from '~icons/solar/moon-bold';
 import TvBold from '~icons/solar/tv-bold';
 import DangerBold from '~icons/solar/danger-bold';
-  import { fetchRemoteDisplayName, fetchRemoteProfile, requestMagicLink, upsertRemoteDisplayName, upsertRemoteProfile, waitForAuthUser } from '$lib/supabase';
+  import { deleteAuthUserViaWorker, deleteRemoteUserData, fetchRemoteDisplayName, fetchRemoteProfile, requestMagicLink, signOutAuth, subscribeAuthUser, supabaseEnabled, upsertRemoteDisplayName, upsertRemoteProfile, waitForAuthUser } from '$lib/supabase';
   import { loadDbExercises, mergeDbExercises } from '$lib/catalog';
   import { profileToRemoteRow, pullSyncDocs, pushSyncDocs, queueSyncPush, remoteRowToProfilePatch } from '$lib/sync';
   import Diet from '$lib/components/Diet.svelte';
@@ -73,7 +73,7 @@ import DangerBold from '~icons/solar/danger-bold';
     baselineCheckIn, capabilityLevel, daily108Readiness, defaultFitSettings, effectiveLevel, fitDueInfo, fitScore, stageWithFitScore,
     type FitCheckIn, type FitSettings, type PlanDirection
   } from '$lib/fittest';
-  import { findProfileForSession, SESSION_KEY, sessionKeyFor, sexBaseForProfile, userIdForEmail, type UserProfile } from '$lib/profile';
+  import { findProfileForSession, gateStateFor, SESSION_KEY, sessionKeyFor, sexBaseForProfile, userIdForEmail, type UserProfile } from '$lib/profile';
   import {
     defaultDietSettings, dietAdherence, seedMealTemplates,
     type DietLog, type DietSettings, type MealTemplate
@@ -612,6 +612,12 @@ import DangerBold from '~icons/solar/danger-bold';
   let remotePatch = $state<Partial<UserProfile>>({});
   let magicLinkSentEmail = $state<string | null>(null);
   let magicLinkFailed = $state(false);
+  let attemptedEmail = $state<string | null>(null);
+  let confirmDelete = $state(false);
+  const gateState = $derived(gateStateFor({
+    loaded, hasProfile: profile !== null, authConfirmedNoProfile: pendingEmail !== null,
+    linkSent: magicLinkSentEmail !== null, linkFailed: magicLinkFailed, supabaseEnabled
+  }));
   let fitSettings = $state<FitSettings>(defaultFitSettings(activeUserId()));
   let dietSettings = $state<DietSettings>(defaultDietSettings(activeUserId()));
   let mealTemplates = $state<MealTemplate[]>(seedMealTemplates(activeUserId()));
@@ -953,6 +959,9 @@ import DangerBold from '~icons/solar/danger-bold';
     sessionKey = sessionKeyFor(p);
     localStorage.setItem(SESSION_KEY, sessionKey);
     pendingEmail = null;
+    magicLinkSentEmail = null;
+    magicLinkFailed = false;
+    attemptedEmail = null;
     await saveUserProfile(p);
     profiles = await loadProfiles();
     // First-ever profile on a fresh device: seeded defaults carry
@@ -971,7 +980,10 @@ import DangerBold from '~icons/solar/danger-bold';
   }
 
   async function onNewEmail(email: string): Promise<boolean> {
-    pendingEmail = email;
+    // Requesting a link never opens the setup form: success shows
+    // the waiting state; failure returns to sign-in (hosted) or to
+    // device-local setup (no email service configured).
+    attemptedEmail = email;
     magicLinkSentEmail = null;
     magicLinkFailed = false;
     const ok = await requestMagicLink(email);
@@ -984,6 +996,9 @@ import DangerBold from '~icons/solar/danger-bold';
     sessionKey = sessionKeyFor(p);
     localStorage.setItem(SESSION_KEY, sessionKey);
     pendingEmail = null;
+    magicLinkSentEmail = null;
+    magicLinkFailed = false;
+    attemptedEmail = null;
     if (authUserId) {
       void upsertRemoteDisplayName(authUserId, p.name);
       void upsertRemoteProfile(authUserId, profileToRemoteRow(p));
@@ -992,10 +1007,38 @@ import DangerBold from '~icons/solar/danger-bold';
     await load();
   }
 
-  function onLogout() {
+  /** Delete account: remote rows + auth user first (needs the
+   * live JWT), then every local record, then back to the gate. */
+  async function onDeleteAccount() {
+    const p = profile;
+    if (!p) return;
+    if (authUserId) {
+      await deleteRemoteUserData(authUserId).catch(() => {});
+      await deleteAuthUserViaWorker().catch(() => {});
+    }
+    await eraseUserData(p.userId).catch(() => {});
+    await signOutAuth();
     localStorage.removeItem(SESSION_KEY);
     sessionKey = null;
     pendingEmail = null;
+    magicLinkSentEmail = null;
+    magicLinkFailed = false;
+    attemptedEmail = null;
+    authUserId = null;
+    confirmDelete = false;
+    profile = null;
+    setActiveUserId(LOCAL_USER_ID);
+    await load();
+  }
+
+  async function onLogout() {
+    await signOutAuth();
+    localStorage.removeItem(SESSION_KEY);
+    sessionKey = null;
+    pendingEmail = null;
+    magicLinkSentEmail = null;
+    magicLinkFailed = false;
+    attemptedEmail = null;
     profile = null;
     setActiveUserId(LOCAL_USER_ID);
   }
@@ -1218,6 +1261,9 @@ import DangerBold from '~icons/solar/danger-bold';
     const onMotionChange = (e: MediaQueryListEvent) => (motionAllowed = !e.matches);
     motion.addEventListener?.('change', onMotionChange);
     load().then(initFolder).catch((e) => (errorMsg = String(e)));
+    const unsubAuth = subscribeAuthUser(() => {
+      if (loaded && !profile) void load().catch(() => {});
+    });
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') queueSync();
     };
@@ -1247,6 +1293,7 @@ import DangerBold from '~icons/solar/danger-bold';
       }
     }
     return () => {
+      unsubAuth();
       motion.removeEventListener?.('change', onMotionChange);
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('online', queueSync);
@@ -2274,20 +2321,31 @@ import DangerBold from '~icons/solar/danger-bold';
     {/if}
   </nav>
 {/snippet}
-{#if !['session', 'stopconfirm', 'correct', 'configure'].includes(view)}
+{#if profile && !['session', 'stopconfirm', 'correct', 'configure'].includes(view)}
   {@render sideRail()}
 {/if}
 <div class="wrap {(view === 'session' || view === 'stopconfirm') && active?.kind === 'lesmills' ? 'wrap-immersive' : ''} view-{view}">
 
   {#if errorMsg}<div class="card err">{errorMsg}</div>{/if}
   {#if !loaded}<div class="card sub">{errorMsg ? `Couldn't load your data: ${errorMsg} — please reload the page.` : 'Loading…'}</div>{/if}
-  {#if loaded && !profile}
+  {#if loaded && gateState !== 'app'}
     <div class="onboard-gate">
-      {#if pendingEmail}
-        {#if magicLinkSentEmail}<div class="card" role="status">Magic link sent to {magicLinkSentEmail}. Open it on this device to finish signing in — your profile and tracking sync automatically. You can also complete the one-time setup below.</div>{/if}
-        {#if magicLinkFailed}<div class="card" role="alert">Couldn't send the magic link — check your connection and try again, or complete the one-time setup below.</div>{/if}
-        <Onboarding gate initialEmail={pendingEmail} initialName={remoteName} initialGender={remotePatch.gender ?? ''} initialAgeYears={remotePatch.ageYears} initialHeightCm={remotePatch.heightCm} userIdHint={onboardUserIdHint} onSave={onProfileSave} />
+      {#if gateState === 'onboarding'}
+        <div class="card sub" role="status">You're signed in. One-time setup — your profile syncs to your other devices automatically.</div>
+        <Onboarding gate initialEmail={pendingEmail ?? undefined} initialName={remoteName} initialGender={remotePatch.gender ?? ''} initialAgeYears={remotePatch.ageYears} initialHeightCm={remotePatch.heightCm} userIdHint={onboardUserIdHint} onSave={onProfileSave} />
+      {:else if gateState === 'link-waiting'}
+        <div class="card onboard-card">
+          <div class="eyebrow">Kata</div>
+          <h1>Check your <em>email</em></h1>
+          <div class="sub" role="status">We sent a sign-in link to {magicLinkSentEmail}. Open it on this device to finish signing in — your profile and tracking sync automatically.</div>
+          <button class="btn btn-wide" style="margin-top:10px" onclick={() => magicLinkSentEmail && onNewEmail(magicLinkSentEmail)}>Resend link</button>
+          <button class="btn btn-wide btn-ghost" style="margin-top:8px" onclick={() => (magicLinkSentEmail = null)}>Use a different email</button>
+        </div>
+      {:else if gateState === 'local-setup'}
+        <div class="card sub" role="status">No email service is configured here, so setup stays on this device for now. Add your details to continue.</div>
+        <Onboarding gate initialEmail={attemptedEmail ?? undefined} initialName={remoteName} initialGender={remotePatch.gender ?? ''} initialAgeYears={remotePatch.ageYears} initialHeightCm={remotePatch.heightCm} userIdHint={onboardUserIdHint} onSave={onProfileSave} />
       {:else}
+        {#if magicLinkFailed}<div class="card" role="alert">Couldn't send the magic link — check your connection and try again.</div>{/if}
         <LoginGate {profiles} onLogin={onLogin} {onNewEmail} />
       {/if}
     </div>
@@ -2311,6 +2369,7 @@ import DangerBold from '~icons/solar/danger-bold';
     </div>
   {/snippet}
 
+  {#if gateState === 'app'}
   {#if view === 'configure'}
     <div class="configure">
       <div class="section-head">
@@ -4071,6 +4130,19 @@ import DangerBold from '~icons/solar/danger-bold';
         <button class="btn2" onclick={onLogout}>Log out</button>
         <span class="sub">Switching profiles lives on the sign-in screen after logout.</span>
       </div>
+      <div class="row" style="margin-top:10px;flex-wrap:wrap">
+        <button class="btn2 danger" onclick={() => (confirmDelete = true)}>Delete profile & data</button>
+      </div>
+      {#if confirmDelete}
+        <div class="card" role="alertdialog" aria-label="Delete profile and data">
+          <h3>Delete everything?</h3>
+          <div class="sub">Erases your profile, tracking and synced data, and deletes your sign-in account. This cannot be undone.</div>
+          <div class="row" style="margin-top:10px;flex-wrap:wrap">
+            <button class="btn2" onclick={() => (confirmDelete = false)}>Cancel</button>
+            <button class="btn2 danger" onclick={onDeleteAccount}>Delete everything</button>
+          </div>
+        </div>
+      {/if}
     </div>
     <MediaScan catalog={scanCatalog} linked={mediaLinks} onSave={onScanSave} />
     <div class="card">
@@ -4107,16 +4179,17 @@ import DangerBold from '~icons/solar/danger-bold';
       </div>
     </div>
   {/if}
+  {/if}
 </div>
 
-{#if active && view !== 'session' && view !== 'correct' && view !== 'stopconfirm'}
+{#if profile && active && view !== 'session' && view !== 'correct' && view !== 'stopconfirm'}
   <button class="session-bar" onclick={() => go('session')} aria-label="Return to active session {active.title}">
     <span class="session-bar-dot" aria-hidden="true"></span>
     <span class="session-bar-text"><b>{active.title}</b> · {active.running ? 'tracking' : 'paused'} — tap to return</span>
     <span aria-hidden="true"><AltArrowRightBold class="app-icon" width="18" height="18" aria-hidden="true" /></span>
   </button>
 {/if}
-{#if view !== 'session' && view !== 'correct' && view !== 'stopconfirm' && view !== 'edit'}
+{#if profile && view !== 'session' && view !== 'correct' && view !== 'stopconfirm' && view !== 'edit'}
   <nav class="tabs" aria-label="Primary">
     <a class={(routeView === 'today' || routeView === 'week' || routeView === 'month') && !overlay ? 'on' : ''} href="/" aria-current={routeView === 'today' ? 'page' : undefined}>Today</a>
     <a class={routeView === 'active' || routeView === 'activeProgram' || overlay === 'setup' ? 'on' : ''} href="/active" aria-current={routeView === 'active' || routeView === 'activeProgram' ? 'page' : undefined}>Active</a>

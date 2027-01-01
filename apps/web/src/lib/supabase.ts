@@ -15,6 +15,21 @@ const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
 
 export const supabaseClient: SupabaseClient | null = url && anonKey ? createClient(url, anonKey) : null;
 
+/** False in fully-local mode (no Supabase env): no email service
+ * exists, so first-run setup is the device-local form. */
+export const supabaseEnabled = supabaseClient !== null;
+
+/** Notify when an auth user signs in (e.g. the magic link opened
+ * in this tab). No-op in local mode. Returns the unsubscribe. */
+export function subscribeAuthUser(cb: (u: { id: string; email: string }) => void): () => void {
+  if (!supabaseClient) return () => {};
+  const { data } = supabaseClient.auth.onAuthStateChange((_event, session) => {
+    const u = session?.user;
+    if (u?.email) cb({ id: u.id, email: u.email });
+  });
+  return () => data.subscription.unsubscribe();
+}
+
 export async function requestMagicLink(email: string): Promise<boolean> {
   if (!supabaseClient) return false;
   const { error } = await supabaseClient.auth.signInWithOtp({
@@ -22,6 +37,48 @@ export async function requestMagicLink(email: string): Promise<boolean> {
     options: { emailRedirectTo: `${window.location.origin}/` }
   });
   return !error;
+}
+
+/** End the Supabase session (logout): without this, a reload
+ * resurrects the profile from the still-live auth session. */
+export async function signOutAuth(): Promise<void> {
+  if (!supabaseClient) return;
+  await supabaseClient.auth.signOut().catch(() => {});
+}
+
+/** Erase the user's remote rows (delete account, step 1: while
+ * the session JWT still authorizes owner deletes). Best-effort
+ * across tables; returns false if any delete errored. */
+export async function deleteRemoteUserData(authUserId: string): Promise<boolean> {
+  if (!supabaseClient) return false;
+  const targets: Array<[string, string]> = [
+    ['content', 'user_sync_docs'],
+    ['content', 'profiles'],
+    ['tracking', 'workout_logs'],
+    ['tracking', 'body_measurements'],
+    ['tracking', 'meal_logs']
+  ];
+  const results = await Promise.all(
+    targets.map(([schema, table]) =>
+      supabaseClient.schema(schema).from(table).delete().eq('user_id', authUserId)
+    )
+  );
+  return results.every((r) => !r.error);
+}
+
+/** Delete the auth user via the Worker's DELETE /api/account
+ * (step 2: admin API with the server-side secret). False when
+ * signed out, unconfigured, or unreachable (dev server). */
+export async function deleteAuthUserViaWorker(): Promise<boolean> {
+  if (!supabaseClient) return false;
+  const { data } = await supabaseClient.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) return false;
+  const res = await fetch('/api/account', {
+    method: 'DELETE',
+    headers: { authorization: `Bearer ${token}` }
+  }).catch(() => null);
+  return !!res?.ok;
 }
 
 export async function fetchRemoteDisplayName(userId: string): Promise<string | null> {

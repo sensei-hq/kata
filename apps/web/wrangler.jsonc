@@ -10,5 +10,9 @@
   },
   "routes": [
     { "pattern": "kata.sensei-hq.com", "custom_domain": true }
-  ]
+  ],
+  "vars": {
+    "SUPABASE_URL": "https://twhnyjdswgpnrozmagkw.supabase.co",
+    "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_cdjfTdRdmf2OPz-FoUTWTQ_7AKBluoI"
+  }
 }

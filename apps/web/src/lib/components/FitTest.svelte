@@ -10,6 +10,7 @@
   import { assetUrl } from '$lib/assets';
 import { playCountdownNumber, stopCountdownSounds, tickBeep, PREP_SEC } from '$lib/sound';
 import { convertSpeed, defaultUnitsForLocale, speedFromMileSec, speedLabel, type UnitsPref } from '$lib/units';
+import { Toggle } from '@rokkit/ui';
 import PlayBold from '~icons/solar/play-bold';
 import CheckBold from '~icons/solar/check-bold';
 import AlarmBold from '~icons/solar/alarm-bold';
@@ -789,9 +790,8 @@ import FireBold from '~icons/solar/fire-bold';
     {#if lastSavedAt}<div class="sub" role="status" style="margin-bottom:8px">Saved on this device · {new Date(lastSavedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}{storeProtected ? ' · storage protected' : ''}</div>{/if}
     {#if step < 7}
       {#if stages[step].label === 'Scale'}
-        <div class="seg fit-seg-lock" role="group" aria-label="Weight unit">
-          <button class={weightUnit === 'lb' ? 'on' : ''} onclick={() => setWeightUnit('lb')}>lb</button>
-          <button class={weightUnit === 'kg' ? 'on' : ''} onclick={() => setWeightUnit('kg')}>kg</button>
+        <div class="fit-seg-lock">
+          <Toggle options={['lb', 'kg']} value={weightUnit} label="Weight unit" onchange={(v) => setWeightUnit(v as 'lb' | 'kg')} />
         </div>
         <label class="fit-field">Weight
           <span class="fit-input-wrap"><input type="number" inputmode="decimal" step="0.1" bind:value={draft.weightKg} onchange={() => void persistDraft()} placeholder="—" /><span class="fit-unit" aria-hidden="true">{displayUnit(FIT_METRIC_BY_KEY.get('weightKg')!)}</span></span>

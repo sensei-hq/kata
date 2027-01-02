@@ -28,6 +28,7 @@
   import { ROUTE_PATHS, activityParamsFor, activityPath, activeProgramPath, programPath, timerParamsFor, type RouteView } from '$lib/routes';
   import DayDetail, { type ExerciseMeta } from '$lib/components/DayDetail.svelte';
   import FitTest from '$lib/components/FitTest.svelte';
+  import { Pill, Toggle } from '@rokkit/ui';
   import IntervalTimer from '$lib/components/IntervalTimer.svelte';
   import { INTERVAL_PRESETS, normalizeIntervalConfig } from '$lib/intervals';
   import Onboarding from '$lib/components/Onboarding.svelte';
@@ -633,6 +634,7 @@ import DangerBold from '~icons/solar/danger-bold';
   let syncStatus = $state<SyncStatus>('idle');
   let lastSyncedAt = $state<number | null>(null);
   const syncPill = $derived(syncIndicator({ signedIn: authUserId !== null, status: syncStatus, lastSyncedAt }));
+  const syncPillTone = $derived(syncPill.kind === 'local-only' ? 'warning' : syncPill.kind === 'failed' ? 'danger' : syncPill.kind === 'synced' ? 'success' : syncPill.kind === 'syncing' ? 'accent' : 'neutral');
   const gateState = $derived(gateStateFor({
     loaded, hasProfile: profile !== null, authConfirmedNoProfile: pendingEmail !== null,
     linkSent: magicLinkSentEmail !== null, linkFailed: magicLinkFailed, supabaseEnabled
@@ -2371,7 +2373,7 @@ import DangerBold from '~icons/solar/danger-bold';
     {#if profile}
       <a class="side-item nav-profile-item {routeView === 'settings' ? 'on' : ''}" href="/settings" aria-label="Profile — {profile.name} ({profile.email || 'local profile'})" title="{profile.name} · {profile.email || 'local profile'}"><span class="side-ic nav-avatar"><ProfileAvatar {profile} /></span><span class="side-tx">Profile</span></a>
     {/if}
-    <span class="sync-pill kind-{syncPill.kind}" role="status"><span class="sync-dot" aria-hidden="true"></span>{syncPill.label}</span>
+    <span class="sync-pill kind-{syncPill.kind}" role="status"><Pill value={syncPill.label} tone={syncPillTone} /></span>
   </nav>
 {/snippet}
 {#if profile && !['session', 'stopconfirm', 'correct', 'configure'].includes(view)}
@@ -4195,26 +4197,16 @@ import DangerBold from '~icons/solar/danger-bold';
         <div style="margin-top:14px">
           <div class="tag">Units</div>
           <div class="sub">Global — Fit Test, tape measures and walk speed follow this. Stored values stay metric; only display changes.</div>
-          <div class="seg" role="group" aria-label="Unit system" style="margin-top:8px">
-            <button class={systemForUnits(profileUnits) === 'metric' ? 'on' : ''} onclick={() => void setProfileUnits(unitsForSystem('metric'))}>Metric · kg/cm/km</button>
-            <button class={systemForUnits(profileUnits) === 'imperial' ? 'on' : ''} onclick={() => void setProfileUnits(unitsForSystem('imperial'))}>Imperial · lb/in/mi</button>
+          <div style="margin-top:8px">
+            <Toggle options={[{ value: 'metric', label: 'Metric · kg/cm/km' }, { value: 'imperial', label: 'Imperial · lb/in/mi' }]} fields={{ value: 'value', label: 'label' }} value={systemForUnits(profileUnits)} label="Unit system" onchange={(v) => void setProfileUnits(unitsForSystem(v as 'metric' | 'imperial'))} />
           </div>
           <div class="row" style="margin-top:10px;flex-wrap:wrap;align-items:center">
             <span class="sub">Weight</span>
-            <div class="seg" role="group" aria-label="Weight unit">
-              <button class={profileUnits.weight === 'kg' ? 'on' : ''} onclick={() => void setProfileUnits({ ...profileUnits, weight: 'kg' })}>kg</button>
-              <button class={profileUnits.weight === 'lb' ? 'on' : ''} onclick={() => void setProfileUnits({ ...profileUnits, weight: 'lb' })}>lb</button>
-            </div>
+            <Toggle options={['kg', 'lb']} value={profileUnits.weight} label="Weight unit" onchange={(v) => void setProfileUnits({ ...profileUnits, weight: v as 'kg' | 'lb' })} />
             <span class="sub">Tape</span>
-            <div class="seg" role="group" aria-label="Tape unit">
-              <button class={profileUnits.tape === 'cm' ? 'on' : ''} onclick={() => void setProfileUnits({ ...profileUnits, tape: 'cm' })}>cm</button>
-              <button class={profileUnits.tape === 'in' ? 'on' : ''} onclick={() => void setProfileUnits({ ...profileUnits, tape: 'in' })}>in</button>
-            </div>
+            <Toggle options={['cm', 'in']} value={profileUnits.tape} label="Tape unit" onchange={(v) => void setProfileUnits({ ...profileUnits, tape: v as 'cm' | 'in' })} />
             <span class="sub">Speed</span>
-            <div class="seg" role="group" aria-label="Speed unit">
-              <button class={profileUnits.distance === 'km' ? 'on' : ''} onclick={() => void setProfileUnits({ ...profileUnits, distance: 'km' })}>km/h</button>
-              <button class={profileUnits.distance === 'mi' ? 'on' : ''} onclick={() => void setProfileUnits({ ...profileUnits, distance: 'mi' })}>mph</button>
-            </div>
+            <Toggle options={[{ value: 'km', label: 'km/h' }, { value: 'mi', label: 'mph' }]} fields={{ value: 'value', label: 'label' }} value={profileUnits.distance} label="Speed unit" onchange={(v) => void setProfileUnits({ ...profileUnits, distance: v as 'km' | 'mi' })} />
           </div>
         </div>
       {/if}
@@ -4283,7 +4275,7 @@ import DangerBold from '~icons/solar/danger-bold';
   </button>
 {/if}
 {#if profile && view !== 'session' && view !== 'correct' && view !== 'stopconfirm' && view !== 'edit'}
-  <div class="sync-pill sync-pill-bar kind-{syncPill.kind}" role="status"><span class="sync-dot" aria-hidden="true"></span>{syncPill.label}</div>
+  <div class="sync-pill sync-pill-bar kind-{syncPill.kind}" role="status"><Pill value={syncPill.label} tone={syncPillTone} /></div>
 {/if}
 {#if profile && view !== 'session' && view !== 'correct' && view !== 'stopconfirm' && view !== 'edit'}
   <nav class="tabs" aria-label="Primary">

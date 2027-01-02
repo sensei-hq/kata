@@ -83,28 +83,27 @@ test('fresh device pulls profile, plan and tracking after magic-link sign-in', a
       }
     };
     try {
-      localStorage.setItem('sb-twhnyjdswgpnrozmagkw-auth-token', JSON.stringify(session));
+      for (const k of ['sb-twhnyjdswgpnrozmagkw-auth-token', 'sb-127-auth-token', 'sb-127.0.0.1-auth-token']) localStorage.setItem(k, JSON.stringify(session));
     } catch {}
   }, AUTH_USER_ID);
-  await page.route('https://twhnyjdswgpnrozmagkw.supabase.co/**', async (route) => {
+  await page.route('**/auth/v1/**', (route) => route.fulfill({ json: {} }));
+  await page.route('**/auth/session', (route) => route.fulfill({ json: {} }));
+  await page.route('**/api/content/**', async (route) => {
     const url = route.request().url();
     const json = (body: unknown, status = 200) =>
       route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
-    if (url.includes('/auth/v1/user')) {
-      return json({ id: AUTH_USER_ID, email: EMAIL, aud: 'authenticated', role: 'authenticated' });
-    }
-    if (url.includes('/rest/v1/user_sync_docs')) {
+    if (url.includes('/user_sync_docs')) {
       if (route.request().method() === 'POST') {
         pushes.push(JSON.parse(route.request().postData() ?? '[]'));
-        return json([], 201);
+        return json({ data: [] });
       }
-      return json(DESKTOP_DOCS);
+      return json({ data: DESKTOP_DOCS });
     }
-    if (url.includes('/rest/v1/profiles')) {
-      if (route.request().method() === 'POST') return json([], 201);
-      return json({ display_name: 'Jerry', gender: 'male', height_cm: 178, age_range: '35-44' });
+    if (url.includes('/profiles')) {
+      if (route.request().method() === 'POST') return json({ data: [] });
+      return json({ data: [{ display_name: 'Jerry', gender: 'male', height_cm: 178, age_range: '35-44' }] });
     }
-    return json({}, 404);
+    return json({ data: [] });
   });
 
   await page.goto('/');
@@ -174,29 +173,30 @@ async function setupSyncedPage(
         app_metadata: { provider: 'email' }, user_metadata: {}, created_at: new Date().toISOString()
       }
     };
-    try { localStorage.setItem('sb-twhnyjdswgpnrozmagkw-auth-token', JSON.stringify(session)); } catch {}
+    try {
+      for (const k of ['sb-twhnyjdswgpnrozmagkw-auth-token', 'sb-127-auth-token', 'sb-127.0.0.1-auth-token']) localStorage.setItem(k, JSON.stringify(session));
+    } catch {}
   }, AUTH_USER_ID);
-  await page.route('https://twhnyjdswgpnrozmagkw.supabase.co/**', async (route) => {
+  await page.route('**/auth/v1/**', (route) => route.fulfill({ json: {} }));
+  await page.route('**/auth/session', (route) => route.fulfill({ json: {} }));
+  await page.route('**/api/content/**', async (route) => {
     const url = route.request().url();
     const json = (body: unknown, status = 200) =>
       route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
-    if (url.includes('/auth/v1/user')) {
-      return json({ id: AUTH_USER_ID, email: EMAIL, aud: 'authenticated', role: 'authenticated' });
-    }
-    if (url.includes('/rest/v1/user_sync_docs')) {
+    if (url.includes('/user_sync_docs')) {
       if (route.request().method() === 'POST') {
         posts++;
-        if (shouldFailPost(posts)) return json({ message: 'boom' }, 500);
+        if (shouldFailPost(posts)) return json({ error: { message: 'boom' } }, 500);
         pushes.push(JSON.parse(route.request().postData() ?? '[]'));
-        return json([], 201);
+        return json({ data: [] });
       }
-      return json(DESKTOP_DOCS);
+      return json({ data: DESKTOP_DOCS });
     }
-    if (url.includes('/rest/v1/profiles')) {
-      if (route.request().method() === 'POST') return json([], 201);
-      return json({ display_name: 'Jerry', gender: 'male', height_cm: 178, age_range: '35-44' });
+    if (url.includes('/profiles')) {
+      if (route.request().method() === 'POST') return json({ data: [] });
+      return json({ data: [{ display_name: 'Jerry', gender: 'male', height_cm: 178, age_range: '35-44' }] });
     }
-    return json({}, 404);
+    return json({ data: [] });
   });
   await page.goto('/');
   await expect(page.getByRole('button', { name: /Push-ups, 20 of 108/ })).toBeVisible();

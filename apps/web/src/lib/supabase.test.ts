@@ -7,7 +7,7 @@ import {
 
 type FakeUser = { id: string; email: string };
 
-function fakeAdapter(session: AuthSessionLike, opts: { fire?: boolean } = {}): AuthAdapterLike {
+function fakeAdapter(session: AuthSessionLike | null, opts: { fire?: boolean } = {}): AuthAdapterLike {
   return {
     onAuthChange: (cb) => {
       if (opts.fire !== false) queueMicrotask(() => cb('INITIAL_SESSION', session));
@@ -34,6 +34,15 @@ describe('waitForAuthUser (kavach adapter source)', () => {
   });
   it('times out to null when no auth event arrives', async () => {
     await expect(waitForAuthUser(20, fakeAdapter(null, { fire: false }))).resolves.toBeNull();
+  });
+  it('waits for late registration instead of resolving null immediately', async () => {
+    // Boot order: App mounts (and waits) before the layout's onMount
+    // registers the kavach client. The wait must survive until
+    // registration lands, then resolve from the first auth event.
+    const user: FakeUser = { id: 'uuid-2', email: 'late@kata.test' };
+    const pending = waitForAuthUser(2000);
+    queueMicrotask(() => registerKavach(fakeClient(), fakeAdapter({ user })));
+    await expect(pending).resolves.toEqual(user);
   });
 });
 
@@ -90,6 +99,21 @@ describe('kavach /api transport helpers', () => {
     expect(JSON.parse(String(init.body))).toEqual([{ user_id: 'u' }]);
     const bad = vi.fn(async () => new Response(JSON.stringify({ error: { message: 'rls' } }), { status: 403 }));
     await expect(apiUpsertRows('content', 'profiles', [{ user_id: 'u' }], bad)).resolves.toBe(false);
+  });
+  it('apiGetRows retries once on 401 (session-cookie sync still in flight at boot)', async () => {
+    const fetchFn = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: { message: 'Not authenticated' } }), { status: 401 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: [{ doc_key: 'profile' }] }), { status: 200 }));
+    const rows = await apiGetRows('content', 'user_sync_docs', { user_id: 'eq.u-1' }, { fetchFn });
+    expect(rows).toEqual([{ doc_key: 'profile' }]);
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+  });
+  it('apiUpsertRows retries once on 401', async () => {
+    const fetchFn = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: { message: 'Not authenticated' } }), { status: 401 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: [] }), { status: 200 }));
+    await expect(apiUpsertRows('content', 'profiles', [{ user_id: 'u' }], fetchFn)).resolves.toBe(true);
+    expect(fetchFn).toHaveBeenCalledTimes(2);
   });
   it('apiDeleteRows sends DELETE with a filter body', async () => {
     const fetchFn = stubFetchOk({ data: [] });

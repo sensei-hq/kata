@@ -200,7 +200,7 @@ test.describe('real local supabase record existence', () => {
     const logFd = openSync(join(process.env.TMPDIR ?? '/tmp', 'kata-real-vite.log'), 'a');
     vite = spawn('bunx', ['vite', 'dev', '--port', '5202', '--strictPort'], {
       cwd: WEB,
-      env: { ...process.env, VITE_SUPABASE_URL: API, VITE_SUPABASE_ANON_KEY: ANON },
+      env: { ...process.env, VITE_SUPABASE_URL: API, VITE_SUPABASE_ANON_KEY: ANON, PUBLIC_SUPABASE_URL: API, PUBLIC_SUPABASE_ANON_KEY: ANON },
       stdio: ['ignore', logFd, logFd],
     });
     for (let i = 0; i < 90; i++) {
@@ -293,6 +293,21 @@ test.describe('real local supabase record existence', () => {
     expect(bout, 'sessions doc should contain the 3-rep lunges bout').toBeTruthy();
     expect(bout?.userId).toBe(canonicalFor(EMAIL));
 
+    // Phase D: kavach /api contract — the browser session cookie
+    // authorizes data reads (200 + rows), a cookieless context gets
+    // 401. This is the DR-42 transport proof: sync now rides kavach,
+    // not direct PostgREST.
+    {
+      const ok = await page.request.get(`${BASE}/api/content/user_sync_docs?user_id=eq.${authUserId}`);
+      expect(ok.status(), 'authed /api GET').toBe(200);
+      const body = (await ok.json()) as { data?: Array<{ doc_key: string }> };
+      expect(body.data?.some((r) => r.doc_key === 'fitCheckIns'), '/api returns the stored docs').toBe(true);
+      const anonCtx = await browser.newContext();
+      const denied = await anonCtx.request.get(`${BASE}/api/content/user_sync_docs?user_id=eq.${authUserId}`);
+      expect(denied.status(), 'unauthenticated /api GET').toBe(401);
+      await anonCtx.close();
+    }
+
     // Phase C: the signed-out cached entry (profile on screen, no
     // live session — the state that silently paused uploads). A
     // second page in the SAME context shares storage but gets no
@@ -340,7 +355,7 @@ test.describe('real local supabase record existence', () => {
     });
     // Reload with the remote fetch blocked: pull fails, and the
     // boot push that follows must not overwrite stored records.
-    await page.route('**/rest/v1/user_sync_docs*', (route) => {
+    await page.route('**/api/content/user_sync_docs*', (route) => {
       if (route.request().method() === 'GET') return route.abort();
       if (route.request().method() === 'POST') {
         try {

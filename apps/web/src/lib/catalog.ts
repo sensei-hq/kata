@@ -1,5 +1,5 @@
 /** DB catalog read (DR-29): exercise presentation (anim/variants/stages/
- * basis) comes from metadata.exercises via REST, cached in IndexedDB
+ * basis) comes from metadata.exercises via the kavach /api transport, cached in IndexedDB
  * (device-level 'catalogCache' store). The TS seed defs remain the
  * offline fallback — matched by name, DB rows override presentation
  * fields only. Personal media never arrives through here (public asset
@@ -8,8 +8,7 @@ import { db } from './db';
 import { DAILY_108, type ExerciseDef, type StageDef } from './seed';
 import { LIBRARY } from './library';
 import { assetUrl } from './assets';
-import { supabaseClient } from './supabase';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { apiGetRows, supabaseEnabled } from './supabase';
 
 export interface DbStage {
   name: string;
@@ -93,21 +92,17 @@ async function cachePut(rows: DbExerciseRow[]): Promise<void> {
 
 /** Fetch exercise presentation rows from metadata (anon public-read),
  * falling back to the IndexedDB cache when offline/unconfigured. */
-export async function loadDbExercises(client: SupabaseClient | null = supabaseClient): Promise<DbExerciseRow[]> {
-  if (client) {
+export async function loadDbExercises(fetchFn?: typeof fetch): Promise<DbExerciseRow[]> {
+  if (fetchFn || supabaseEnabled) {
     try {
-      const { data, error } = await client
-        .schema('metadata')
-        .from('exercises')
-        .select('name,anim_url,variants,stages,default_sets,default_reps')
-        .eq('is_deleted', false)
-        .abortSignal(AbortSignal.timeout(4000))
-        .limit(500);
-      if (!error && data) {
-        const rows = data as unknown as DbExerciseRow[];
-        await cachePut(rows);
-        return rows;
-      }
+      const rows = (await apiGetRows('metadata', 'exercises', { is_deleted: 'eq.false' }, {
+        select: 'name,anim_url,variants,stages,default_sets,default_reps',
+        limit: 500,
+        signal: AbortSignal.timeout(4000),
+        fetchFn
+      })) as unknown as DbExerciseRow[];
+      await cachePut(rows);
+      return rows;
     } catch {
       // Fall through to cache.
     }

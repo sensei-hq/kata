@@ -8,7 +8,7 @@
  * the device's target profile id on pull. Photos/file handles are
  * device-local and never synced (see db.ts). */
 import { db, loadProfiles, saveUserProfile, type StoreName } from './db';
-import { supabaseClient } from './supabase';
+import { apiGetRows, apiUpsertRows, supabaseEnabled } from './supabase';
 import { normalizeEmail, userIdForEmail, type UserProfile } from './profile';
 import { ACTIVE_PLAN_ID, type Plan, type Program } from './plan';
 import { activeUserId, type ExerciseState, type SessionRecord, type WeightRecord } from './types';
@@ -102,14 +102,9 @@ export function remoteRowToProfilePatch(
 // --- Remote doc transport ---
 
 export async function fetchSyncDocs(authUserId: string): Promise<SyncDocRow[]> {
-  if (!supabaseClient) return [];
-  const { data, error } = await supabaseClient
-    .schema('content')
-    .from('user_sync_docs')
-    .select('doc_key,doc,client_updated_at')
-    .eq('user_id', authUserId);
-  if (error) throw new Error(error.message);
-  return (data ?? []) as SyncDocRow[];
+  if (!supabaseEnabled) return [];
+  const rows = await apiGetRows('content', 'user_sync_docs', { user_id: `eq.${authUserId}` }, { select: 'doc_key,doc,client_updated_at' });
+  return rows as unknown as SyncDocRow[];
 }
 
 function ownRows<T extends { userId?: string }>(rows: T[], active: string, canonical: string): T[] {
@@ -165,7 +160,7 @@ export function filterUnsafeEmptyDocs(rows: SyncDocRow[], existing: SyncDocRow[]
  * docs. Empty-array docs never overwrite a non-empty remote doc
  * (protects against a fresh device pushing before its pull). */
 export async function pushSyncDocs(authUserId: string, authEmail: string): Promise<boolean> {
-  if (!supabaseClient || !authEmail) return false;
+  if (!supabaseEnabled || !authEmail) return false;
   const canonical = userIdForEmail(authEmail);
   let rows = await gatherDocs(activeUserId(), canonical, Date.now());
   if (!rows.length) return false;
@@ -173,17 +168,13 @@ export async function pushSyncDocs(authUserId: string, authEmail: string): Promi
     const existing = await fetchSyncDocs(authUserId).catch(() => null);
     rows = filterUnsafeEmptyDocs(rows, existing);
     if (!rows.length) return false;
-    const { error } = await supabaseClient.schema('content').from('user_sync_docs').upsert(
-      rows.map((r) => ({
-        user_id: authUserId,
-        doc_key: r.doc_key,
-        doc: r.doc,
-        client_updated_at: r.client_updated_at,
-        sync_version: Date.now()
-      })),
-      { onConflict: 'user_id,doc_key' }
-    );
-    return !error;
+    return await apiUpsertRows('content', 'user_sync_docs', rows.map((r) => ({
+      user_id: authUserId,
+      doc_key: r.doc_key,
+      doc: r.doc,
+      client_updated_at: r.client_updated_at,
+      sync_version: Date.now()
+    })) as Record<string, unknown>[]);
   } catch {
     return false;
   }
@@ -273,7 +264,7 @@ async function runQueuedPush(): Promise<void> {
  * already in flight), one fresh cycle carrying this payload runs
  * before failure is reported — Save must judge its own push. */
 export async function syncNow(authUserId: string, authEmail: string): Promise<boolean> {
-  if (!supabaseClient || !authEmail) return false;
+  if (!supabaseEnabled || !authEmail) return false;
   pushQueued = { id: authUserId, email: authEmail };
   if (pushTimer) clearTimeout(pushTimer);
   const done = new Promise<boolean>((resolve) => { syncWaiters.push({ resolve, afterStart: cyclesStarted }); });

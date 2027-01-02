@@ -28,6 +28,12 @@
   "dependencies": {
     "@fontsource/instrument-serif": "^6.0.1",
     "@fontsource/manrope": "^6.0.0",
-    "@supabase/supabase-js": "^2.121.0"
+    "@kavach/adapter-supabase": "^1.4.1",
+    "@kavach/logger": "^1.4.1",
+    "@kavach/query": "^1.4.1",
+    "@kavach/ui": "^1.4.1",
+    "@kavach/vite": "^1.4.1",
+    "@supabase/supabase-js": "^2.121.0",
+    "kavach": "^1.4.1"
   }
 }

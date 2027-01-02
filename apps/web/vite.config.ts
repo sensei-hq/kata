@@ -1,9 +1,10 @@
+import { kavach } from '@kavach/vite'
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vitest/config';
 import Icons from 'unplugin-icons/vite';
 
 export default defineConfig({
-  plugins: [sveltekit(), Icons({ compiler: 'svelte' })],
+  plugins: [kavach(), sveltekit(), Icons({ compiler: 'svelte' })],
   test: {
     include: ['src/**/*.test.ts'],
     // Unit tests always assert the local /chibi/* behavior regardless

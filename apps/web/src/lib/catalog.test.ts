@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadDbExercises, mergeDbExercises, type DbExerciseRow } from './catalog';
 import { DAILY_108 } from './seed';
 import { LIBRARY } from './library';
@@ -78,25 +78,23 @@ describe('mergeDbExercises (DR-29 DB catalog)', () => {
 });
 
 describe('loadDbExercises', () => {
-  it('fetches metadata.exercises through the client chain', async () => {
+  it('fetches metadata.exercises through the kavach /api transport', async () => {
     const rows: DbExerciseRow[] = [{ name: 'Squats', anim_url: 'a.webp', variants: [], stages: [], default_sets: 3, default_reps: 18 }];
-    const fakeClient = {
-      schema: () => ({
-        from: () => ({
-          select: () => ({
-            eq: () => {
-              const builder = { limit: async () => ({ data: rows, error: null }) };
-              return { abortSignal: () => builder, ...builder };
-            }
-          })
-        })
-      })
-    };
-    const got = await loadDbExercises(fakeClient as never);
+    const fetchFn = vi.fn(async (url: unknown) => {
+      expect(String(url)).toContain('/api/metadata/exercises?');
+      expect(String(url)).toContain('is_deleted=eq.false');
+      return new Response(JSON.stringify({ data: rows }), { status: 200, headers: { 'content-type': 'application/json' } });
+    });
+    const got = await loadDbExercises(fetchFn as never);
     expect(got).toEqual(rows);
   });
 
-  it('returns [] with no client and no cache', async () => {
-    expect(await loadDbExercises(null)).toEqual([]);
+  it('returns [] when the transport fetch fails and no cache exists', async () => {
+    const fetchFn = vi.fn(async () => { throw new Error('offline'); });
+    expect(await loadDbExercises(fetchFn as never)).toEqual([]);
+  });
+
+  it('returns [] with no transport registered and no cache', async () => {
+    expect(await loadDbExercises()).toEqual([]);
   });
 });

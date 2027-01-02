@@ -220,7 +220,7 @@ test('scale extended body comp persists; computed fat/lean mass shows', async ({
 
 test('units are profile-global: settings change shows in fit test', async ({ page }) => {
   await page.goto('/settings');
-  await page.getByRole('button', { name: 'Metric · kg/cm/km' }).click();
+  await page.getByRole('radio', { name: 'Metric · kg/cm/km' }).click();
   await expect.poll(async () => page.evaluate(async () => {
     const db = await new Promise<IDBDatabase>((res, rej) => {
       const r = indexedDB.open('kata');
@@ -235,8 +235,8 @@ test('units are profile-global: settings change shows in fit test', async ({ pag
     return (rows[0] as { units?: { weight?: string } } | undefined)?.units?.weight ?? '';
   }), { timeout: 5000 }).toBe('kg');
   await page.goto('/fit-test');
-  const cls = await page.getByRole('group', { name: 'Weight unit' }).getByRole('button', { name: 'kg' }).getAttribute('class');
-  expect(cls).toContain('on');
+  const checked = await page.getByRole('radiogroup', { name: 'Weight unit' }).getByRole('radio', { name: 'kg' }).getAttribute('aria-checked');
+  expect(checked).toBe('true');
 });
 
 test('ready countdown: cancel during ready records nothing', async ({ page }) => {

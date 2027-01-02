@@ -45,7 +45,7 @@ test('dark: fit test level overlay sits on the animation and works', async ({ pa
 
 test('dark: settings profile and units render dark', async ({ page }) => {
   await page.goto('/settings');
-  await expect(page.getByRole('group', { name: 'Unit system' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Metric · kg/cm/km' })).toBeVisible();
+  await expect(page.getByRole('radiogroup', { name: 'Unit system' })).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'Metric · kg/cm/km' })).toBeVisible();
   expect(await bodyLuminance(page)).toBeLessThan(80);
 });

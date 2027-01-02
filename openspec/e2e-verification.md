@@ -15,6 +15,9 @@ flag, anchor-click navigation — see the `tauri-playwright-testing` skill).
 - Navigate via UI/router (`goto`), never full-page reload mid-flow.
 - Screenshots retained on failure; a load-only check is not verification —
   each screen needs its primary action performed and its outcome asserted.
+- Record-existence claims ONLY from `real-supabase.spec.ts` (real local
+  Supabase stack, Postgres row asserts). simAuth specs cover UI/gate
+  behavior and must never be cited as persistence proof (DR-40).
 - Filename-only video mode is the default test path (no folder grant);
   granted-folder playback is a manual check on Jerry's Mac.
 
@@ -26,7 +29,7 @@ flag, anchor-click navigation — see the `tauri-playwright-testing` skill).
 | Week | `/week` | Prev/next week; today ringed; filler amber; tap day |
 | Month | `/month` | Month grid states; shift month; tap day |
 | Full calendar | `/calendar` | PDF-style grid; filler/rest/done markings |
-| Daily 108 | `/daily-108` | Both modes (planned tick-off, open/capacity); variant/basis persist after reload |
+| Activity (start screen) | `/activity` | Common start component: single/staged/video; 10s beep Ready; reps-only entry (sets derived), stop-correction re-paces cadence; partial video resume |
 | Surya guide | within Daily 108 | Step through 12 stages; breath cues; lead-leg alternation |
 | Active session | `/active`, `/active/:program` | Start/pause/resume/stop&log; overlay controls; partial → resume at saved position |
 | Focus/TV | overlay | Enter from setup/session/library; timer runs; Esc exits |
@@ -37,6 +40,8 @@ flag, anchor-click navigation — see the `tauri-playwright-testing` skill).
 | History | `/history` | Session list; edit + delete updates day totals |
 | Progress | `/progress` | Per-day % honest on partial days; no debt carried |
 | Settings | `/settings` | Export → reset (confirmed) → import round-trip identical |
+| Sign-in gate | `/` (signed out) | Gate only: no nav, no form; deep link gated; submit shows link-sent message only |
+| Sync pill | all signed-in screens | Signed-in: Synced HH:MM after boot push. Signed-out cached entry: Local only — not signed in (phone + desktop widths) |
 
 ## Tauri (later, sensei pattern)
 

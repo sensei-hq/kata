@@ -544,12 +544,13 @@ import DangerBold from '~icons/solar/danger-bold';
     stageCountdown = null;
     prepAction = null;
     // Cancelling on purpose (toggle off, leaving the screen) silences
-    // the voice clip mid-word; the natural finish passes false and
-    // plays the start cue after cancelling instead.
+    // the sounding beep; the natural finish passes false and plays
+    // the start beep after cancelling instead.
     if (silence) stopCountdownSounds();
   }
-  /** Every setup Start (staged, single exercise, Les Mills): a voiced
-   * 10-second Ready countdown (10…1 + start cue), then the action runs. */
+  /** Every setup Start (staged, single exercise, Les Mills): a beeped
+   * 10-second Ready countdown (short beeps 10…1 + long start beep),
+   * then the action runs. */
   function startStageCountdown(action?: (() => void) | null) {
     if (stageCountdown !== null) {
       cancelStageCountdown();
@@ -1027,21 +1028,6 @@ import DangerBold from '~icons/solar/danger-bold';
     return ok;
   }
 
-  async function onLogin(p: UserProfile) {
-    sessionKey = sessionKeyFor(p);
-    localStorage.setItem(SESSION_KEY, sessionKey);
-    pendingEmail = null;
-    magicLinkSentEmail = null;
-    magicLinkFailed = false;
-    attemptedEmail = null;
-    if (authUserId) {
-      void upsertRemoteDisplayName(authUserId, p.name);
-      void upsertRemoteProfile(authUserId, profileToRemoteRow(p));
-      if (p.email) queueSyncPush(authUserId, p.email);
-    }
-    await load();
-  }
-
   /** Delete account: remote rows + auth user first (needs the
    * live JWT), then every local record, then back to the gate. */
   async function onDeleteAccount() {
@@ -1053,6 +1039,7 @@ import DangerBold from '~icons/solar/danger-bold';
     }
     await eraseUserData(p.userId).catch(() => {});
     await signOutAuth();
+    clearAuthStorage();
     localStorage.removeItem(SESSION_KEY);
     sessionKey = null;
     pendingEmail = null;
@@ -1066,16 +1053,32 @@ import DangerBold from '~icons/solar/danger-bold';
     await load();
   }
 
+  /** Remove every supabase-js auth key (session + PKCE verifier). */
+  function clearAuthStorage() {
+    try {
+      for (const k of Object.keys(localStorage)) {
+        if (/^sb-.*-auth-token/.test(k)) localStorage.removeItem(k);
+      }
+    } catch { /* storage unavailable — signOut already ran */ }
+  }
+
   async function onLogout() {
     await signOutAuth();
+    clearAuthStorage();
     localStorage.removeItem(SESSION_KEY);
     sessionKey = null;
     pendingEmail = null;
     magicLinkSentEmail = null;
     magicLinkFailed = false;
     attemptedEmail = null;
+    authUserId = null;
     profile = null;
     setActiveUserId(LOCAL_USER_ID);
+    // Hard reload: supabase-js can keep an in-memory session (and a
+    // pending refresh) alive after signOut — observed resurrecting
+    // the profile seconds later and undoing the logout. A reload
+    // guarantees the gate reflects the signed-out storage state.
+    window.location.assign('/');
   }
 
   async function addManualActivity(i: ManualActivityInput) {
@@ -1300,8 +1303,16 @@ import DangerBold from '~icons/solar/danger-bold';
       syncStatus = s;
       if (s === 'synced') lastSyncedAt = Date.now();
     });
-    const unsubAuth = subscribeAuthUser(() => {
-      if (loaded && !profile) void load().catch(() => {});
+    const unsubAuth = subscribeAuthUser((u) => {
+      if (loaded && !profile) { void load().catch(() => {}); return; }
+      // Cached-profile device signing in mid-tab: arm sync now
+      // (load re-pulls and queues the boot push) instead of staying
+      // push-less behind a null authUserId until a reload — Save
+      // must reach Supabase in this session, not just eventually.
+      if (loaded && profile && u && u.id !== authUserId) {
+        authUserId = u.id;
+        void load().catch(() => {});
+      }
     });
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') queueSync();
@@ -2386,7 +2397,7 @@ import DangerBold from '~icons/solar/danger-bold';
         <Onboarding gate initialEmail={attemptedEmail ?? undefined} initialName={remoteName} initialGender={remotePatch.gender ?? ''} initialAgeYears={remotePatch.ageYears} initialHeightCm={remotePatch.heightCm} userIdHint={onboardUserIdHint} onSave={onProfileSave} />
       {:else}
         {#if magicLinkFailed}<div class="card" role="alert">Couldn't send the magic link — check your connection and try again.</div>{/if}
-        <LoginGate {profiles} onLogin={onLogin} {onNewEmail} />
+        <LoginGate {onNewEmail} />
       {/if}
     </div>
   {/if}

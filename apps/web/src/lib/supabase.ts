@@ -32,10 +32,21 @@ export function subscribeAuthUser(cb: (u: { id: string; email: string }) => void
 
 export async function requestMagicLink(email: string): Promise<boolean> {
   if (!supabaseClient) return false;
-  const { error } = await supabaseClient.auth.signInWithOtp({
-    email,
-    options: { emailRedirectTo: `${window.location.origin}/` }
-  });
+  const attempt = () =>
+    supabaseClient.auth.signInWithOtp({
+      email,
+      options: { emailRedirectTo: `${window.location.origin}/` }
+    });
+  let { error } = await attempt();
+  // First-call-after-boot can lose an initialize race inside
+  // supabase-js (observed fresh-context e2e: server never saw the
+  // request, gate showed the failure text). One retry after a
+  // beat lands it; a duplicate email is harmless (both links
+  // work). A 429 never retries — the limiter window decides.
+  if (error && (error as { status?: number }).status !== 429) {
+    await new Promise((r) => setTimeout(r, 700));
+    ({ error } = await attempt());
+  }
   return !error;
 }
 

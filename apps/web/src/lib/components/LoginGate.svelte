@@ -1,18 +1,16 @@
 <script lang="ts">
-  /** Sign-in gate (shown when no cached session): tap a known
-   * profile on this device (family/TV switch), or continue with an
-   * email — an unknown email drops into one-time onboarding. The
-   * email-only login is the seam for real auth verification later. */
-  import ProfileAvatar from '$lib/components/ProfileAvatar.svelte';
-  import { normalizeEmail, type UserProfile } from '$lib/profile';
+  /** Sign-in gate (shown when signed out): email + magic link,
+   * ALWAYS. There is no local-profile shortcut — a cached profile
+   * on this device never signs anyone in by itself (that design
+   * left tabs with no Supabase session, so Save could not sync).
+   * After the link lands, boot resolves the account's prod profile
+   * (by email) and syncs it locally; the local copy is a cache of
+   * the prod profile, never a separate identity. */
+  import { normalizeEmail } from '$lib/profile';
 
   let {
-    profiles,
-    onLogin,
     onNewEmail
   }: {
-    profiles: UserProfile[];
-    onLogin: (p: UserProfile) => void;
     onNewEmail: (email: string) => Promise<boolean>;
   } = $props();
 
@@ -25,11 +23,6 @@
       error = 'Enter a valid email';
       return;
     }
-    const match = profiles.find((p) => p.email && normalizeEmail(p.email) === norm);
-    if (match) {
-      onLogin(match);
-      return;
-    }
     error = '';
     const sent = await onNewEmail(norm);
     if (!sent) error = 'Could not send the magic link — check your connection and try again.';
@@ -39,19 +32,7 @@
 <div class="card onboard-card">
   <div class="eyebrow">Kata</div>
   <h1>Sign <em>in</em></h1>
-  <div class="sub">Pick your profile on this device, or sign in with your email — we'll send you a sign-in link.</div>
-  {#if profiles.length}
-    <div class="login-profiles">
-      {#each profiles as p (p.userId)}
-        <button class="login-profile" onclick={() => onLogin(p)}>
-          <ProfileAvatar profile={p} />
-          <span class="login-profile-name">{p.name}</span>
-          <span class="sub">{p.email || 'Local profile — add email in Settings'}</span>
-        </button>
-      {/each}
-    </div>
-    <div class="sub" style="text-align:center;margin:8px 0">or continue with an email</div>
-  {/if}
+  <div class="sub">Sign in with your email — we'll send you a sign-in link. Your profile and tracking sync from your account on every device.</div>
   <label class="field"><span>Email</span>
     <input
       type="email"

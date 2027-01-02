@@ -144,6 +144,23 @@ async function gatherDocs(active: string, canonical: string, now: number): Promi
   return rows;
 }
 
+/** Drop empty-array collection docs that could overwrite remote
+ * records. `existing === null` means the remote fetch FAILED:
+ * remote state is unknown, so every empty doc is unsafe — treating
+ * failure as "remote empty" let a fresh client upsert [] over
+ * stored fit check-ins/sessions (prod wipe, verified in e2e).
+ * With a successful fetch, empties are dropped only where the
+ * remote counterpart is non-empty. Non-empty docs always pass. */
+export function filterUnsafeEmptyDocs(rows: SyncDocRow[], existing: SyncDocRow[] | null): SyncDocRow[] {
+  const nonEmptyRemote = existing === null
+    ? null
+    : new Set(existing.filter((d) => Array.isArray(d.doc?.data) && (d.doc.data as unknown[]).length > 0).map((d) => d.doc_key));
+  return rows.filter((r) => {
+    if (!Array.isArray(r.doc.data) || (r.doc.data as unknown[]).length > 0) return true;
+    return nonEmptyRemote !== null && !nonEmptyRemote.has(r.doc_key);
+  });
+}
+
 /** Push local profile/plan/tracking to the signed-in user's sync
  * docs. Empty-array docs never overwrite a non-empty remote doc
  * (protects against a fresh device pushing before its pull). */
@@ -153,13 +170,8 @@ export async function pushSyncDocs(authUserId: string, authEmail: string): Promi
   let rows = await gatherDocs(activeUserId(), canonical, Date.now());
   if (!rows.length) return false;
   try {
-    const existing = await fetchSyncDocs(authUserId).catch(() => [] as SyncDocRow[]);
-    const nonEmptyRemote = new Set(
-      existing.filter((d) => Array.isArray(d.doc?.data) && (d.doc.data as unknown[]).length > 0).map((d) => d.doc_key)
-    );
-    rows = rows.filter(
-      (r) => !(Array.isArray(r.doc.data) && (r.doc.data as unknown[]).length === 0 && nonEmptyRemote.has(r.doc_key))
-    );
+    const existing = await fetchSyncDocs(authUserId).catch(() => null);
+    rows = filterUnsafeEmptyDocs(rows, existing);
     if (!rows.length) return false;
     const { error } = await supabaseClient.schema('content').from('user_sync_docs').upsert(
       rows.map((r) => ({

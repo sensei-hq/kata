@@ -237,7 +237,7 @@ import FireBold from '~icons/solar/fire-bold';
   let pendingStart: (() => void) | null = null;
 
   function stopTimer() {
-    // Stop means silent: pause any voice clip still playing, not just
+    // Stop means silent: cut any beep still sounding, not just
     // the interval that would have triggered the next one.
     stopCountdownSounds();
     if (timerHandle) clearInterval(timerHandle);
@@ -295,7 +295,7 @@ import FireBold from '~icons/solar/fire-bold';
           // Silence first, then the completion beep — stopTimer now
           // stops sound, so beeping before it would cut the cue off.
           stopTimer();
-          tickBeep(1320, 0.25);
+          tickBeep(880, 0.25);
           void persistDraft();
         }
       }, 1000);
@@ -567,7 +567,7 @@ import FireBold from '~icons/solar/fire-bold';
     const ok = await onSyncNow?.().catch(() => false);
     saveMsg = ok
       ? `Saved and synced ✓ for ${formatDay(record.day)}`
-      : `Saved on this device for ${formatDay(record.day)} — sync failed; will retry automatically.`;
+      : `Saved on this device for ${formatDay(record.day)} — sync failed; it uploads after you sign in (magic link) or on the next save.`;
   }
 
   async function removeCheckIn(id: string) {

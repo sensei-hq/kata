@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ageRangeToYears, ageYearsToRange, filterUnsafeEmptyDocs, makeSyncDoc, mergeById, profileToRemoteRow, pushWithRetry, remoteRowToProfilePatch,
+  ageRangeToYears, ageYearsToRange, filterUnsafeEmptyDocs, makeSyncDoc, mergeById, profileToRemoteRow, pushWithRetry, remoteRowToProfilePatch, syncIndicator,
   type SyncDocKey, type SyncDocRow
 } from './sync';
 import type { UserProfile } from './profile';
@@ -115,5 +115,24 @@ describe('pushWithRetry', () => {
     const ok = await pushWithRetry(async () => { calls++; if (calls < 2) throw new Error('offline'); return true; }, 3, 10, noSleep);
     expect(ok).toBe(true);
     expect(calls).toBe(2);
+  });
+});
+
+describe('syncIndicator (persistent nav pill)', () => {
+  it('signed out with a cached profile: local-only, whatever the last status was', () => {
+    // Jerry's 12-31 trap: profile on screen, uploads silently paused.
+    expect(syncIndicator({ signedIn: false, status: 'idle', lastSyncedAt: null })).toEqual({ kind: 'local-only', label: 'Local only — not signed in' });
+    expect(syncIndicator({ signedIn: false, status: 'synced', lastSyncedAt: 1700000000000 }).kind).toBe('local-only');
+    expect(syncIndicator({ signedIn: false, status: 'failed', lastSyncedAt: null }).kind).toBe('local-only');
+  });
+  it('signed in + synced: shows the sync time', () => {
+    const i = syncIndicator({ signedIn: true, status: 'synced', lastSyncedAt: 1700000000000 });
+    expect(i.kind).toBe('synced');
+    expect(i.label).toMatch(/^Synced \d{2}:\d{2}$/);
+  });
+  it('signed in + syncing/failed/idle map to their own kinds', () => {
+    expect(syncIndicator({ signedIn: true, status: 'syncing', lastSyncedAt: null })).toEqual({ kind: 'syncing', label: 'Syncing…' });
+    expect(syncIndicator({ signedIn: true, status: 'failed', lastSyncedAt: null })).toEqual({ kind: 'failed', label: 'Sync failed' });
+    expect(syncIndicator({ signedIn: true, status: 'idle', lastSyncedAt: null })).toEqual({ kind: 'signed-in', label: 'Signed in' });
   });
 });

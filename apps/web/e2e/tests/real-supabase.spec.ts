@@ -230,6 +230,12 @@ test.describe('real local supabase record existence', () => {
     await page.goto(BASE + '/');
     await onboard(page);
 
+    // The nav pill must show the boot push landed (signed-in synced
+    // state) — the glanceable proof uploads are live, not local-only.
+    await expect.poll(async () => ((await page.locator('.sync-pill:visible').first().textContent().catch(() => '')) ?? '').trim(), { timeout: 25000 }).toMatch(/^Synced /);
+    await page.mouse.move(640, 400);
+    await page.screenshot({ path: join(process.env.TMPDIR ?? '/tmp', 'kata-sync-pill-synced.png') });
+
     // Fit Test: enter a weight, walk to Review, press Save.
     await page.goto(BASE + '/fit-test');
     await expect(page.getByRole('heading', { name: 'Scale' }).first()).toBeVisible();
@@ -286,6 +292,25 @@ test.describe('real local supabase record existence', () => {
     const bout = sessions?.find((s) => s.actualReps === 3) as { userId?: string } | undefined;
     expect(bout, 'sessions doc should contain the 3-rep lunges bout').toBeTruthy();
     expect(bout?.userId).toBe(canonicalFor(EMAIL));
+
+    // Phase C: the signed-out cached entry (profile on screen, no
+    // live session — the state that silently paused uploads). A
+    // second page in the SAME context shares storage but gets no
+    // injected session; clear the sb tokens (session expiry) and
+    // reload at phone width: the pill must say local-only, on the
+    // mobile placement above the tab bar.
+    {
+      const page2 = await ctx.newPage();
+      await page2.goto(BASE + '/');
+      await page2.evaluate(() => {
+        for (const k of Object.keys(localStorage)) if (/^sb-.*-auth-token/.test(k)) localStorage.removeItem(k);
+      });
+      await page2.setViewportSize({ width: 390, height: 844 });
+      await page2.goto(BASE + '/');
+      await expect.poll(async () => ((await page2.locator('.sync-pill:visible').first().textContent().catch(() => '')) ?? '').trim(), { timeout: 25000 }).toContain('Local only');
+      await page2.screenshot({ path: join(process.env.TMPDIR ?? '/tmp', 'kata-sync-pill-local-only.png') });
+      await page2.close();
+    }
     await ctx.close();
 
     // Phase B: a fresh EMPTY client (same auth user, remote fetch

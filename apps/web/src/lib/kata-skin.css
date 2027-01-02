@@ -32,6 +32,32 @@
 	--info-soft: rgb(var(--c-mist-soft));
 }
 
+/* Input chrome (verified against the legacy .fit-input-wrap fields,
+   rokkit#263 throwaway comparison): zen-sumi roots rely on consumer
+   preflight for border-style and carry no radius; Kata fields are a
+   1px --c-line outline, 12px radius, 10px/12px padding, left-aligned
+   values, and a 2px accent focus ring (app.css :focus-visible). */
+:root[data-skin='kata'] [data-input-root] {
+	border: 1px solid rgb(var(--c-line));
+	border-radius: 12px;
+}
+
+:root[data-skin='kata'] [data-input-root]:focus-within {
+	border-color: rgb(var(--c-line));
+	outline: 2px solid var(--acc);
+	outline-offset: 2px;
+}
+
+:root[data-skin='kata'] [data-input-root] input:not([type='checkbox'], [type='radio'], [type='color']) {
+	padding: 10px 12px;
+	font-size: inherit;
+}
+
+:root[data-skin='kata'] [data-field-type='number'] [data-input-root] input,
+:root[data-skin='kata'] [data-field-type='integer'] [data-input-root] input {
+	text-align: left;
+}
+
 :root[data-skin='kata'][data-mode='dark'] {
 	--paper: rgb(var(--c-bg));
 	--paper-soft: rgb(var(--c-surface));

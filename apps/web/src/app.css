@@ -9,6 +9,9 @@
 @import '@fontsource/manrope/600.css';
 @import '@fontsource/manrope/700.css';
 @import '@fontsource/manrope/800.css';
+@import '@rokkit/themes/base.css';
+@import '@rokkit/themes/zen-sumi.css';
+@import './lib/kata-skin.css';
 
 :root {
   --c-bg: 244 241 234;
@@ -58,7 +61,7 @@
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-mode='light']) {
     --c-bg: 14 13 11;
     --c-surface: 26 24 20;
     --c-sunken: 36 33 28;
@@ -88,6 +91,39 @@
     --acc-text: #201409;
     color-scheme: dark;
   }
+}
+/* Manual/data-mode dark mirrors the media block above (rokkit
+   themable writes data-mode; keep values in sync with the media
+   block values). */
+:root[data-mode='dark'] {
+    --c-bg: 14 13 11;
+    --c-surface: 26 24 20;
+    --c-sunken: 36 33 28;
+    --c-line: 52 47 40;
+    --c-fg: 245 239 226;
+    --c-fg-2: 220 212 194;
+    --c-muted: 164 157 147;
+    --c-faint: 108 102 96;
+    --c-warm: 212 138 92;
+    --c-warm-2: 224 158 112;
+    --c-warm-soft: 52 38 28;
+    --c-calm: 138 152 118;
+    --c-calm-2: 158 174 136;
+    --c-calm-soft: 34 40 30;
+    --c-gold: 212 162 76;
+    --c-gold-2: 212 162 76;
+    --c-gold-soft: 48 40 26;
+    --c-mist: 34 40 42;
+    --c-amber: 232 170 72;
+    --c-sky-hue: 140 180 208;
+    --c-mist-hue: 140 176 168;
+    --c-danger: 232 120 104;
+    --c-rose: 222 150 140;
+    --c-rose-soft: 52 34 32;
+    --c-amber-soft: 54 42 20;
+    --c-mist-soft: 30 40 40;
+    --acc-text: #201409;
+    color-scheme: dark;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }

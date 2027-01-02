@@ -2,6 +2,7 @@
   "devDependencies": {
     "@iconify-json/solar": "^1.2.18",
     "@playwright/test": "1.65.2",
+    "@rokkit/cli": "^1.16.6",
     "@sveltejs/adapter-static": "^3.0.0",
     "@sveltejs/kit": "^2.0.0",
     "@sveltejs/vite-plugin-svelte": "^5.0.0",
@@ -33,7 +34,13 @@
     "@kavach/query": "^1.4.1",
     "@kavach/ui": "^1.4.1",
     "@kavach/vite": "^1.4.1",
+    "@rokkit/actions": "^1.16.6",
+    "@rokkit/states": "^1.16.6",
+    "@rokkit/themes": "^1.16.6",
+    "@rokkit/ui": "^1.16.6",
+    "@rokkit/unocss": "^1.16.6",
     "@supabase/supabase-js": "^2.121.0",
-    "kavach": "^1.4.1"
+    "kavach": "^1.4.1",
+    "unocss": "^66.15.0"
   }
 }

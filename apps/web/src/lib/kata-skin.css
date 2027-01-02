@@ -1,0 +1,58 @@
+/* Kata skin (DR-42 S2): rokkit zen-sumi base + Kata wrapper.
+ * The preset emits the named semantic tokens (--paper, --ink,
+ * --primary, …) from the zen-sumi palettes for [data-skin='kata'];
+ * this file pins those tokens to Kata's established warm palette
+ * (src/app.css --c-* triplets) so legacy screens and rokkit
+ * components share one exact look in both modes. Loaded after the
+ * rokkit theme CSS; :root[data-skin='kata'] outranks the preset
+ * preflight. Keep in sync with the --c-* values in app.css. */
+
+:root[data-skin='kata'] {
+	--paper: rgb(var(--c-bg));
+	--paper-soft: rgb(var(--c-surface));
+	--paper-mute: rgb(var(--c-sunken));
+	--paper-edge: rgb(var(--c-line));
+	--ink: rgb(var(--c-fg));
+	--ink-soft: rgb(var(--c-fg-2));
+	--ink-mute: rgb(var(--c-muted));
+	--ink-faint: rgb(var(--c-faint));
+	--primary: rgb(var(--c-warm));
+	--on-primary: #fff;
+	--accent: rgb(var(--c-warm-2));
+	--accent-soft: rgb(var(--c-warm-soft));
+	--success: rgb(var(--c-calm-2));
+	--success-soft: rgb(var(--c-calm-soft));
+	--warning: rgb(var(--c-amber));
+	--warning-soft: rgb(var(--c-amber-soft));
+	--danger: rgb(var(--c-danger));
+	--danger-soft: rgb(var(--c-rose-soft));
+	--error: rgb(var(--c-danger));
+	--error-soft: rgb(var(--c-rose-soft));
+	--info: rgb(var(--c-sky-hue));
+	--info-soft: rgb(var(--c-mist-soft));
+}
+
+:root[data-skin='kata'][data-mode='dark'] {
+	--paper: rgb(var(--c-bg));
+	--paper-soft: rgb(var(--c-surface));
+	--paper-mute: rgb(var(--c-sunken));
+	--paper-edge: rgb(var(--c-line));
+	--ink: rgb(var(--c-fg));
+	--ink-soft: rgb(var(--c-fg-2));
+	--ink-mute: rgb(var(--c-muted));
+	--ink-faint: rgb(var(--c-faint));
+	--primary: rgb(var(--c-warm));
+	--on-primary: #201409;
+	--accent: rgb(var(--c-warm-2));
+	--accent-soft: rgb(var(--c-warm-soft));
+	--success: rgb(var(--c-calm-2));
+	--success-soft: rgb(var(--c-calm-soft));
+	--warning: rgb(var(--c-amber));
+	--warning-soft: rgb(var(--c-amber-soft));
+	--danger: rgb(var(--c-danger));
+	--danger-soft: rgb(var(--c-rose-soft));
+	--error: rgb(var(--c-danger));
+	--error-soft: rgb(var(--c-rose-soft));
+	--info: rgb(var(--c-sky-hue));
+	--info-soft: rgb(var(--c-mist-soft));
+}

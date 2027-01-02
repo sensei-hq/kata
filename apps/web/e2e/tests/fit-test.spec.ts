@@ -105,7 +105,7 @@ test('interrupted fit test persists up to plank, dead hang opens at zero, reload
   expect(Number(plankVal)).toBeGreaterThanOrEqual(1);
 });
 
-test('side header pinned at top, no sound toggle, Stop during countdown silences voice', async ({ page }) => {
+test('side header pinned at top, no sound toggle, Stop during countdown silences beeps', async ({ page }) => {
   await page.goto('/fit-test');
   await expect(page.getByRole('heading', { name: 'Scale' }).first()).toBeVisible();
   await page.locator('input[type="number"]').first().fill('80');
@@ -125,22 +125,29 @@ test('side header pinned at top, no sound toggle, Stop during countdown silences
   // Sound toggle lives in Config, not on the Fit Test timer row.
   await expect(page.getByRole('button', { name: /Sound on|Muted/ })).toHaveCount(0);
 
-  // Stop during the voiced ready countdown must silence the clip
-  // (pause() called on the playing audio), not just stop the timer.
+  // Beep countdowns: count oscillator creations. Cues must be
+  // sounding before Stop (>=2 in 1.5s), and NO new cue may be
+  // created after Stop (live-beep cut itself is unit-proven in
+  // sound.test.ts; here we prove no further cues fire).
   await page.evaluate(() => {
-    const w = window as unknown as { __audioPauses: number };
-    w.__audioPauses = 0;
-    const orig = HTMLAudioElement.prototype.pause;
-    HTMLAudioElement.prototype.pause = function () { w.__audioPauses += 1; return orig.call(this); };
+    const w = window as unknown as { __oscCreated: number };
+    w.__oscCreated = 0;
+    const orig = AudioContext.prototype.createOscillator;
+    AudioContext.prototype.createOscillator = function () {
+      w.__oscCreated += 1;
+      return orig.call(this);
+    };
   });
   await page.getByRole('button', { name: 'Start timer' }).click();
   await expect(page.locator('.fit-timer').first()).toContainText('Ready');
-  await page.waitForTimeout(1500);
-  await page.getByRole('button', { name: 'Stop & record' }).click();
   await expect.poll(
-    () => page.evaluate(() => (window as unknown as { __audioPauses: number }).__audioPauses),
+    () => page.evaluate(() => (window as unknown as { __oscCreated: number }).__oscCreated),
     { timeout: 5000 }
-  ).toBeGreaterThanOrEqual(1);
+  ).toBeGreaterThanOrEqual(2);
+  await page.getByRole('button', { name: 'Stop & record' }).click();
+  const atStop = await page.evaluate(() => (window as unknown as { __oscCreated: number }).__oscCreated);
+  await page.waitForTimeout(3500);
+  expect(await page.evaluate(() => (window as unknown as { __oscCreated: number }).__oscCreated)).toBe(atStop);
 });
 
 test('mile walk accepts mm:ss, shows mph, persists seconds', async ({ page }) => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ageRangeToYears, ageYearsToRange, makeSyncDoc, mergeById, profileToRemoteRow, pushWithRetry, remoteRowToProfilePatch,
-  type SyncDocKey
+  ageRangeToYears, ageYearsToRange, filterUnsafeEmptyDocs, makeSyncDoc, mergeById, profileToRemoteRow, pushWithRetry, remoteRowToProfilePatch,
+  type SyncDocKey, type SyncDocRow
 } from './sync';
 import type { UserProfile } from './profile';
 
@@ -57,6 +57,32 @@ describe('profile remote mapping', () => {
       name: 'Jerry', gender: 'male', heightCm: 178, ageYears: 40
     });
     expect(remoteRowToProfilePatch(null)).toEqual({});
+  });
+});
+
+describe('filterUnsafeEmptyDocs (never overwrite remote records with [])', () => {
+  const doc = (key: SyncDocKey, data: unknown): SyncDocRow => makeSyncDoc(key, data, 1000);
+  const keys = (rows: SyncDocRow[]) => rows.map((r) => r.doc_key).sort();
+  const profile = doc('profile', { name: 'Jerry' });
+  const emptyFit = doc('fitCheckIns', []);
+  const fitOne = doc('fitCheckIns', [{ id: 'f1' }]);
+
+  it('remote fetch FAILED (null): every empty collection doc is dropped, data docs kept', () => {
+    // The wiped-prod bug: fetch error was treated as "remote empty",
+    // so a fresh client's [] docs upserted over stored records.
+    expect(keys(filterUnsafeEmptyDocs([profile, emptyFit], null))).toEqual(['profile']);
+    expect(keys(filterUnsafeEmptyDocs([profile, fitOne], null)).sort()).toEqual(['fitCheckIns', 'profile']);
+  });
+  it('remote non-empty + local empty: dropped (existing guard)', () => {
+    expect(keys(filterUnsafeEmptyDocs([profile, emptyFit], [fitOne]))).toEqual(['profile']);
+  });
+  it('remote empty or absent + local empty: kept (harmless first push)', () => {
+    expect(keys(filterUnsafeEmptyDocs([profile, emptyFit], []))).toEqual(['fitCheckIns', 'profile']);
+    expect(keys(filterUnsafeEmptyDocs([profile, emptyFit], [doc('fitCheckIns', [])]))).toEqual(['fitCheckIns', 'profile']);
+  });
+  it('local non-empty always kept regardless of remote', () => {
+    expect(keys(filterUnsafeEmptyDocs([fitOne], []))).toEqual(['fitCheckIns']);
+    expect(keys(filterUnsafeEmptyDocs([fitOne], [fitOne]))).toEqual(['fitCheckIns']);
   });
 });
 

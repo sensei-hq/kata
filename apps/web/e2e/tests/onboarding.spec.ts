@@ -6,8 +6,9 @@ import { completeMagicLinkSignIn, interceptAuthApi } from './simAuth';
 // or profile is seeded): empty device shows the sign-in gate; an
 // unknown email drops into one-time onboarding (email prefilled);
 // saving persists the session in localStorage; logout returns to
-// the gate where tapping the known profile logs back in; the
-// Settings gender edit drives the Fit Test chibi sex base.
+// the gate and the next magic-link login lands back in the app
+// (prod-only profile: no local tiles/shortcuts); the Settings
+// gender edit drives the Fit Test chibi sex base.
 
 async function waitProfile(page: import('@playwright/test').Page, gender: string) {
   await page.waitForFunction(
@@ -74,18 +75,24 @@ test('first run signs in by email, onboards, caches session, persists', async ({
   expect(profile.userId).toMatch(/^u-[0-9a-f]{8}$/);
 });
 
-test('logout returns to sign-in; tapping the known profile logs back in', async ({ page }) => {
+test('logout returns to sign-in; magic-link login returns to the app', async ({ page }) => {
   await completeOnboarding(page);
   await page.goto('/settings');
   await page.getByRole('button', { name: 'Log out' }).click();
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
-  await expect(page.getByText('Test User')).toBeVisible();
+  // Prod-only gate: no local profile tiles, no name shown.
+  await expect(page.locator('.login-profile')).toHaveCount(0);
+  await expect(page.getByText('Test User')).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.getItem('kata-session'))).toBeNull();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
-  await page.locator('.login-profile').first().click();
+  // Even a known email goes through the magic link (no shortcut):
+  await page.getByPlaceholder('you@example.com').fill('test@example.com');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByText(/sign-in link to test@example\.com/)).toBeVisible();
+  await completeMagicLinkSignIn(page, 'test@example.com');
   await expect(page.getByRole('heading', { name: 'Sign in' })).toHaveCount(0);
-  expect(await page.evaluate(() => localStorage.getItem('kata-session'))).toBe('test@example.com');
+  await expect.poll(async () => page.evaluate(() => localStorage.getItem('kata-session'))).toBe('test@example.com');
 });
 
 test('delete profile & data erases the user and returns to sign-in', async ({ page }) => {

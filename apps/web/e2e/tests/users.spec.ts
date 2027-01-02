@@ -6,9 +6,13 @@ import { completeMagicLinkSignIn, interceptAuthApi } from './simAuth';
 // the pre-email shape). Real '@playwright/test' import: this spec
 // owns its seed — two dummy profiles + the legacy profile + one
 // legacy sentinel-stamped session — WITHOUT a cached session, so
-// the sign-in gate decides. Asserts: gate tiles → tap-to-login,
-// add-profile via gate, switch profile, manual activity logging,
-// and strict isolation (Jerry's legacy record never touched).
+// the sign-in gate decides. Prod-only profile design: the gate is
+// sign-in ONLY (no local-profile tiles/shortcuts); every login is
+// a magic link for that email, resolved to the account profile.
+// Asserts: gate purity, magic-link login sticks, add-profile via
+// gate, switch profile (logout + magic link as the other user),
+// manual activity logging, and strict isolation (Jerry's legacy
+// record never touched).
 
 async function seedThreeUsers(page: import('@playwright/test').Page) {
   await page.addInitScript(() => {
@@ -65,9 +69,17 @@ async function waitProfileEmail(page: import('@playwright/test').Page, email: st
 }
 
 async function loginAs(page: import('@playwright/test').Page, email: string) {
-  await page.locator('.login-profile', { hasText: email }).click();
+  // Prod-only login: always the magic-link flow for that email
+  // (the gate has no local-profile shortcut to tap).
+  await interceptAuthApi(page);
+  await page.getByPlaceholder('you@example.com').fill(email);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByText(`sign-in link to ${email}`)).toBeVisible();
+  await completeMagicLinkSignIn(page, email);
   await expect(page.getByRole('heading', { name: 'Sign in' })).toHaveCount(0);
-  expect(await page.evaluate(() => localStorage.getItem('kata-session'))).toBe(email);
+  // load() sets kata-session on the by-email path — poll for it
+  // (the heading check above can pass during the loading state).
+  await expect.poll(async () => page.evaluate(() => localStorage.getItem('kata-session')), { timeout: 10000 }).toBe(email);
 }
 
 async function logout(page: import('@playwright/test').Page) {
@@ -92,16 +104,17 @@ async function addActivity(
   await expect(page.getByText(opts.name)).toBeVisible();
 }
 
-test('gate lists Shao, Lin and Jerry; tapping Lin signs in and sticks', async ({ page }) => {
+test('gate is sign-in only (no local profiles); magic-link login as Lin sticks', async ({ page }) => {
   await seedThreeUsers(page);
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
-  await expect(page.getByText('shao@kata.test')).toBeVisible();
-  await expect(page.getByText('lin@kata.test')).toBeVisible();
-  await expect(page.getByText(/Local profile/)).toBeVisible();
+  await expect(page.locator('.login-profile')).toHaveCount(0);
+  await expect(page.getByText('shao@kata.test')).toHaveCount(0);
+  await expect(page.getByText('lin@kata.test')).toHaveCount(0);
   await loginAs(page, 'lin@kata.test');
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Sign in' })).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: 'Primary' })).toBeVisible();
 });
 
 test('add a third profile from the gate, then switch between users', async ({ page }) => {
@@ -125,7 +138,7 @@ test('add a third profile from the gate, then switch between users', async ({ pa
   await waitProfileEmail(page, 'zaid@kata.test');
   expect(await page.evaluate(() => localStorage.getItem('kata-session'))).toBe('zaid@kata.test');
   await logout(page);
-  await expect(page.getByText('zaid@kata.test')).toBeVisible();
+  await expect(page.locator('.login-profile')).toHaveCount(0);
   await loginAs(page, 'shao@kata.test');
 });
 

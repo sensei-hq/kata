@@ -206,6 +206,27 @@ export async function pushWithRetry(
 
 export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'failed';
 
+export type SyncIndicatorKind = 'local-only' | 'syncing' | 'synced' | 'failed' | 'signed-in';
+export interface SyncIndicator {
+  kind: SyncIndicatorKind;
+  label: string;
+}
+
+/** What the persistent nav pill says. Signed-out (cached profile,
+    no live session) always wins: uploads are paused no matter what
+    the last push status was — the state that silently stranded a
+    Fit Test round locally on 2026-12-31. */
+export function syncIndicator(input: { signedIn: boolean; status: SyncStatus; lastSyncedAt: number | null }): SyncIndicator {
+  if (!input.signedIn) return { kind: 'local-only', label: 'Local only — not signed in' };
+  if (input.status === 'syncing') return { kind: 'syncing', label: 'Syncing…' };
+  if (input.status === 'failed') return { kind: 'failed', label: 'Sync failed' };
+  if (input.status === 'synced') {
+    const time = input.lastSyncedAt ? new Date(input.lastSyncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : null;
+    return { kind: 'synced', label: time ? `Synced ${time}` : 'Synced' };
+  }
+  return { kind: 'signed-in', label: 'Signed in' };
+}
+
 let syncStatus: SyncStatus = 'idle';
 const syncListeners = new Set<(s: SyncStatus) => void>();
 const syncWaiters: Array<{ resolve: (ok: boolean) => void; afterStart: number }> = [];

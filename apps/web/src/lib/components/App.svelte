@@ -64,7 +64,7 @@ import TvBold from '~icons/solar/tv-bold';
 import DangerBold from '~icons/solar/danger-bold';
   import { deleteAuthUserViaWorker, deleteRemoteUserData, fetchRemoteDisplayName, fetchRemoteProfile, requestMagicLink, signOutAuth, subscribeAuthUser, supabaseEnabled, upsertRemoteDisplayName, upsertRemoteProfile, waitForAuthUser } from '$lib/supabase';
   import { loadDbExercises, mergeDbExercises } from '$lib/catalog';
-  import { profileToRemoteRow, pullSyncDocs, pushSyncDocs, queueSyncPush, remoteRowToProfilePatch, subscribeSyncStatus, syncNow, type SyncStatus } from '$lib/sync';
+  import { profileToRemoteRow, pullSyncDocs, pushSyncDocs, queueSyncPush, remoteRowToProfilePatch, subscribeSyncStatus, syncIndicator, syncNow, type SyncStatus } from '$lib/sync';
   import Diet from '$lib/components/Diet.svelte';
   import StagedExerciseGuide from '$lib/components/StagedExerciseGuide.svelte';
   import StartSurface from '$lib/components/StartSurface.svelte';
@@ -632,6 +632,7 @@ import DangerBold from '~icons/solar/danger-bold';
   let confirmDelete = $state(false);
   let syncStatus = $state<SyncStatus>('idle');
   let lastSyncedAt = $state<number | null>(null);
+  const syncPill = $derived(syncIndicator({ signedIn: authUserId !== null, status: syncStatus, lastSyncedAt }));
   const gateState = $derived(gateStateFor({
     loaded, hasProfile: profile !== null, authConfirmedNoProfile: pendingEmail !== null,
     linkSent: magicLinkSentEmail !== null, linkFailed: magicLinkFailed, supabaseEnabled
@@ -2360,7 +2361,7 @@ import DangerBold from '~icons/solar/danger-bold';
 
 <svelte:window onpointermove={wakeRail} onfocusin={wakeRail} />
 {#snippet sideRail()}
-  <nav class="side-rail {railIdle ? 'idle' : ''}" aria-label="Primary" onpointerenter={wakeRail}>
+  <nav class="side-rail {railIdle ? 'idle' : ''} {syncPill.kind === 'local-only' || syncPill.kind === 'failed' ? 'warn' : ''}" aria-label="Primary" onpointerenter={wakeRail}>
     <a class="side-item {routeView === 'today' && selectedDate !== todayKey ? 'on' : ''}" href="/" aria-label="Home"><span class="side-ic" aria-hidden="true"><HomeBold class="app-icon" width="20" height="20" aria-hidden="true" /></span><span class="side-tx">Home</span></a>
     <button class="side-item {routeView === 'today' && selectedDate === todayKey ? 'on' : ''}" onclick={() => { selectedDate = todayKey; goPath('/'); }} aria-label="Today, {formatDay(todayKey)}"><span class="side-ic" aria-hidden="true"><SunBold class="app-icon" width="20" height="20" aria-hidden="true" /></span><span class="side-tx">Today</span></button>
     <a class="side-item {routeView === 'week' ? 'on' : ''}" href="/week" aria-label="Week"><span class="side-ic" aria-hidden="true"><CalendarBold class="app-icon" width="20" height="20" aria-hidden="true" /></span><span class="side-tx">Week</span></a>
@@ -2370,6 +2371,7 @@ import DangerBold from '~icons/solar/danger-bold';
     {#if profile}
       <a class="side-item nav-profile-item {routeView === 'settings' ? 'on' : ''}" href="/settings" aria-label="Profile — {profile.name} ({profile.email || 'local profile'})" title="{profile.name} · {profile.email || 'local profile'}"><span class="side-ic nav-avatar"><ProfileAvatar {profile} /></span><span class="side-tx">Profile</span></a>
     {/if}
+    <span class="sync-pill kind-{syncPill.kind}" role="status"><span class="sync-dot" aria-hidden="true"></span>{syncPill.label}</span>
   </nav>
 {/snippet}
 {#if profile && !['session', 'stopconfirm', 'correct', 'configure'].includes(view)}
@@ -4244,7 +4246,7 @@ import DangerBold from '~icons/solar/danger-bold';
         settings, snapshot metadata, programs, your active plan, Fit Test check-ins and diet
         settings/templates/logs, but never your selfie or meal photos — those blobs stay on this device.
       </div>
-      <div class="sub" style="margin-top:8px">{syncStatus === 'synced' ? `Synced${lastSyncedAt ? ` · ${new Date(lastSyncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}` : syncStatus === 'syncing' ? 'Syncing…' : syncStatus === 'failed' ? 'Sync failed — retries on the next change or connection.' : 'Sync idle — changes push automatically when signed in.'}</div>
+      <div class="sub" style="margin-top:8px">{syncStatus === 'synced' ? `Synced${lastSyncedAt ? ` · ${new Date(lastSyncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}` : syncStatus === 'syncing' ? 'Syncing…' : syncStatus === 'failed' ? 'Sync failed — retries on the next change or connection.' : syncPill.kind === 'local-only' ? 'Not signed in — changes stay on this device only until you sign in with a magic link.' : 'Signed in — changes push automatically.'}</div>
       <button class="btn btn-wide" style="margin-top:14px" onclick={exportData}>Export JSON</button>
       <button class="btn2 btn-wide" style="margin-top:8px" onclick={() => importInput?.click()}>Import JSON (replaces local data)</button>
       <input type="file" accept="application/json" bind:this={importInput} onchange={onImportFile} style="display:none" />
@@ -4279,6 +4281,9 @@ import DangerBold from '~icons/solar/danger-bold';
     <span class="session-bar-text"><b>{active.title}</b> · {active.running ? 'tracking' : 'paused'} — tap to return</span>
     <span aria-hidden="true"><AltArrowRightBold class="app-icon" width="18" height="18" aria-hidden="true" /></span>
   </button>
+{/if}
+{#if profile && view !== 'session' && view !== 'correct' && view !== 'stopconfirm' && view !== 'edit'}
+  <div class="sync-pill sync-pill-bar kind-{syncPill.kind}" role="status"><span class="sync-dot" aria-hidden="true"></span>{syncPill.label}</div>
 {/if}
 {#if profile && view !== 'session' && view !== 'correct' && view !== 'stopconfirm' && view !== 'edit'}
   <nav class="tabs" aria-label="Primary">

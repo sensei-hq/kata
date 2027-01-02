@@ -1548,6 +1548,24 @@ button.plan-card:focus-visible { outline: 3px solid var(--acc); outline-offset: 
   .side-ic { font-size: 15px; line-height: 1; }
   .side-tx { font-size: 10.5px; letter-spacing: 0.03em; }
 }
+/* Sync pill: persistent upload-state indicator in both navs. The
+   mobile bar floats above the tab bar; the rail item rides the
+   desktop rail (which stays visible in warn states). */
+.sync-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; color: var(--muted); white-space: nowrap; padding: 6px 10px; border-radius: 999px; }
+.sync-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+.sync-pill.kind-local-only { color: rgb(var(--c-warm-2)); background: rgb(var(--c-warm) / 0.14); }
+.sync-pill.kind-local-only .sync-dot { background: rgb(var(--c-warm)); }
+.sync-pill.kind-failed { color: var(--danger); background: rgb(var(--c-danger) / 0.12); }
+.sync-pill.kind-failed .sync-dot { background: var(--danger); }
+.sync-pill.kind-synced .sync-dot { background: rgb(var(--c-calm)); }
+.sync-pill.kind-syncing .sync-dot { background: var(--acc); animation: kata-pulse 1.2s ease-in-out infinite; }
+.sync-pill-bar { display: none; }
+@media (max-width: 959px) {
+  .sync-pill-bar { display: inline-flex; position: fixed; left: 12px; bottom: calc(62px + env(safe-area-inset-bottom)); z-index: 30; background: rgb(var(--c-surface) / 0.92); border: 1px solid var(--border); box-shadow: 0 4px 16px rgb(0 0 0 / 0.08); backdrop-filter: blur(8px); }
+}
+@media (min-width: 960px) {
+  .side-rail.warn.idle { opacity: 1; transform: translateX(-50%); pointer-events: auto; }
+}
 .staged-guide-focus { background: rgba(247, 239, 226, 0.08); border-color: rgba(247, 239, 226, 0.25); color: #f7efe2; width: min(92vw, 760px); margin: 8px auto 0; }
 .staged-guide-focus .staged-round, .staged-guide-focus .staged-cue, .staged-guide-focus .staged-lead, .staged-guide-focus .staged-note { color: rgba(247, 239, 226, 0.72); }
 .staged-guide-focus .staged-english { color: rgba(247, 239, 226, 0.9); }
